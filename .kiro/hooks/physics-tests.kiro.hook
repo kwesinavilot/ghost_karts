@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Run unit tests on physics, locate or AI save",
+  "description": "Runs the Node unit tests when kart physics, locate or AI code is saved.",
+  "version": "1",
+  "when": { "type": "fileEdited", "patterns": ["src/kart/physics*", "src/kart/locate*", "src/ai*"] },
+  "then": { "type": "runCommand", "command": "npm test" }
+}

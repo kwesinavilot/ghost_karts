@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Pre-commit checks",
+  "description": "Type check, unit tests and production build before commit. Mirrored by .githooks/pre-commit.",
+  "version": "1",
+  "when": { "type": "preCommit" },
+  "then": { "type": "runCommand", "command": "npm run typecheck && npm test && npm run build" }
+}

@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Run track validation on track data save",
+  "description": "Runs the track validation test when track data is saved.",
+  "version": "1",
+  "when": { "type": "fileEdited", "patterns": ["src/track/data*"] },
+  "then": { "type": "runCommand", "command": "npx vitest run tests/unit/track" }
+}
