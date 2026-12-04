@@ -64,3 +64,45 @@ export const CURB_OUTER = 10.4;
 export const WALL_POST_OFFSET = 16.5;
 /** Scales the turn rate while drifting so the slide stays controllable. */
 export const DRIFT_TURN_SCALE = 0.55;
+
+// Camera (spec section 7)
+export const CAM_DIST = 8.5;
+export const CAM_DIST_SPEED = 1.5;
+export const CAM_DIST_BOOST = 1.5;
+export const CAM_UP = 3.6;
+export const CAM_RATE = 6;
+export const CAM_LOOK_AHEAD = 5;
+export const CAM_DRIFT_VEL_BLEND = 0.6;
+export const CAM_VEL_BLEND = 0.15;
+export const CAM_FOV_BASE = 62;
+export const CAM_FOV_SPEED = 10;
+export const CAM_FOV_BOOST = 10;
+export const CAM_FOV_RATE = 5;
+export const CAM_SHAKE = 0.07;
+export const CAM_MIN_Y = 0.9;
+export const CAM_MIN_DIST = 5;
+export const CAM_PULLBACK = 5;
+export const CAM_MENU_DIST = 10;
+export const CAM_MENU_SPEED = 0.45;
+
+// Race flow (spec section 2)
+export const KART_COUNT = 6;
+export const PLAYER_SLOT = 3;
+export const LAP_OPTIONS = [2, 3, 5] as const;
+export const GRID_TIME = 0.8;
+export const COUNTDOWN_TIME = 3;
+export const ROCKET_WINDOW = 0.65;
+export const ROCKET_BOOST = 1.1;
+export const STALL_TIME = 0.6;
+export const WRONG_WAY_DELAY = 1;
+export const WRONG_WAY_MIN_SPEED = 2;
+export const AI_FINISH_WAIT = 12;
+export const RESULTS_MIN_DELAY = 2.5;
+export const RESET_HOLD = 0.7;
+export const RESET_PROTECTION = 1.5;
+export const STUCK_SPEED = 3;
+export const STUCK_TIME = 2;
+export const GRID_FIRST_ROW = 6;
+export const GRID_ROW_GAP = 8;
+export const GRID_LATERAL = 3.2;
+export const FINISH_SKILL = 0.85;

@@ -1,13 +1,18 @@
 import { PerspectiveCamera, SRGBColorSpace, WebGLRenderer } from 'three';
 import { MAX_DELTA, PIXEL_RATIO_CAP_DESKTOP, PIXEL_RATIO_CAP_TOUCH } from './constants';
+import { CameraRig } from './camera';
+import { Controls } from './input';
+import { Fx, SPARK_COLORS } from './fx';
+import { Hud } from './hud';
 import { createKartModel, disposeKartModel, KART_COLORS, type KartModel } from './kart/model';
-import { applyBarrier, createLocator, isOffRoad, locate, resetLocator } from './kart/locate';
-import { createInput, createKartState, step as stepKart } from './kart/physics';
+import { createInput } from './kart/physics';
+import { Race, countdownNumber, defaultSettings, type RaceEvent, type RaceKart } from './race';
+import { loadBest, saveBest } from './storage';
 import { TRACKS, type TrackDef } from './track/data';
 import { buildTrack, type BuiltTrack } from './track/build';
 
 const container = document.getElementById('app') as HTMLDivElement;
-const isTouch = matchMedia('(pointer: coarse)').matches;
+const isTouch = matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search);
 const pixelRatioCap = isTouch ? PIXEL_RATIO_CAP_TOUCH : PIXEL_RATIO_CAP_DESKTOP;
 
 const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -15,40 +20,136 @@ renderer.outputColorSpace = SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
 const camera = new PerspectiveCamera(62, 1, 0.5, 1000);
-
-// Input (keyboard only for now)
-const keys = new Set<string>();
-addEventListener('keydown', (e) => keys.add(e.code));
-addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
-
-// Player kart state, mutated in place
-const kart = createKartState();
-const input = createInput();
-const loc = createLocator(0);
+const rig = new CameraRig();
+const controls = new Controls(isTouch);
+const fx = new Fx();
+const playerIn = createInput();
+const settings = defaultSettings();
 
 let track: BuiltTrack;
-let model: KartModel;
+let race: Race;
+let models: KartModel[] = [];
+let muted = false;
 let time = 0;
-let camHeading = 0;
+let lastCount = -1;
+let hudAcc = 0;
+
+const hud = new Hud(
+  {
+    onTrack(id) {
+      settings.track = id;
+      const d = TRACKS.find((x) => x.id === id);
+      if (d) loadTrack(d);
+    },
+    onColor(i) {
+      settings.color = i;
+      race.player.color = KART_COLORS[i];
+      models[race.karts.indexOf(race.player)].setColor(KART_COLORS[i]);
+    },
+    onLaps(n) {
+      settings.laps = n;
+    },
+    onStart: startRace,
+    onResume() {
+      race.setPaused(false);
+    },
+    onMenu: goMenu,
+  },
+  settings,
+);
+
+function onRaceEvent(e: RaceEvent, k: RaceKart): void {
+  const s = k.state;
+  switch (e) {
+    case 'go':
+      hud.banner('GO!', 0.9);
+      break;
+    case 'rocket':
+      hud.banner('ROCKET START', 1.2);
+      break;
+    case 'stall':
+      hud.banner('STALLED', 1);
+      break;
+    case 'turbo':
+      hud.banner('MINI-TURBO', 0.8);
+      fx.burst(s.x, 0.8, s.z, ...SPARK_COLORS[Math.max(0, s.turboEvent - 1)], 14);
+      break;
+    case 'newbest':
+      hud.banner('NEW BEST LAP', 1.6);
+      break;
+    case 'lap':
+      saveBestLap();
+      break;
+    case 'finish':
+      hud.banner('FINISH!', 2.5);
+      saveBestLap();
+      break;
+    case 'results':
+      hud.showResults(race.results, race.player.bestLap, race.newRecord, race.totalLaps);
+      controls.setTouchVisible(false);
+      break;
+    case 'reset':
+      hud.banner('BACK ON TRACK', 0.8);
+      break;
+  }
+}
+
+function saveBestLap(): void {
+  if (Number.isFinite(race.storedBest)) saveBest(track.def.id, race.storedBest);
+}
 
 function loadTrack(def: TrackDef): void {
   if (track) {
-    track.scene.remove(model.root);
-    disposeKartModel(model);
+    for (const m of models) {
+      track.scene.remove(m.root);
+      disposeKartModel(m);
+    }
+    track.scene.remove(fx.points);
     track.dispose();
   }
   track = buildTrack(def);
-  model = createKartModel(KART_COLORS[0]);
-  track.scene.add(model.root);
-  const t = track.samples;
-  Object.assign(kart, createKartState());
-  kart.x = t.px[0];
-  kart.z = t.pz[0];
-  kart.h = Math.atan2(t.fx[0], t.fz[0]);
-  camHeading = kart.h;
-  resetLocator(loc, 0);
-  placeCamera(1);
+  settings.track = def.id;
+  race = new Race(track.samples, KART_COLORS[settings.color]);
+  race.storedBest = loadBest(def.id) ?? Infinity;
+  race.onEvent = onRaceEvent;
+  models = race.karts.map((k) => {
+    const m = createKartModel(k.color);
+    track.scene.add(m.root);
+    return m;
+  });
+  fx.clear();
+  fx.setFade(def.theme.fog);
+  track.scene.add(fx.points);
+  syncModels();
+  rig.snap(race.player.state);
+  hud.syncMenu(settings);
+  hud.showMenu(true);
+  hud.setRaceVisible(false);
+  hud.hideResults();
+  hud.setPaused(false);
+  controls.setTouchVisible(false);
+}
+
+function startRace(): void {
+  race.begin(settings.laps);
+  hud.showMenu(false);
+  hud.hideResults();
+  hud.setPaused(false);
+  hud.setRaceVisible(true);
+  controls.setTouchVisible(true);
+  rig.snap(race.player.state);
+  lastCount = -1;
+  fx.clear();
+}
+
+function goMenu(): void {
+  race.toMenu();
+  hud.setPaused(false);
+  hud.setRaceVisible(false);
+  hud.showMenu(true);
+  controls.setTouchVisible(false);
+  rig.snap(race.player.state);
+  fx.clear();
 }
 
 function resize(): void {
@@ -62,52 +163,94 @@ function resize(): void {
 addEventListener('resize', resize);
 resize();
 
-function placeCamera(k: number): void {
-  const dist = 8.5 + Math.min(1.5, Math.abs(kart.speed) / 20);
-  // Blend heading toward the kart heading, shortest way
-  let d = kart.h - camHeading;
-  d = Math.atan2(Math.sin(d), Math.cos(d));
-  camHeading += d * k;
-  const tx = kart.x - Math.sin(camHeading) * dist;
-  const tz = kart.z - Math.cos(camHeading) * dist;
-  camera.position.x += (tx - camera.position.x) * k;
-  camera.position.y += (3.6 - camera.position.y) * k;
-  camera.position.z += (tz - camera.position.z) * k;
-  camera.lookAt(kart.x + Math.sin(camHeading) * 5, 1, kart.z + Math.cos(camHeading) * 5);
+// Pause when the tab or window loses focus
+addEventListener('blur', () => race.setPaused(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) race.setPaused(true);
+});
+
+function syncModels(): void {
+  for (let i = 0; i < models.length; i++) {
+    const s = race.karts[i].state;
+    const m = models[i];
+    m.root.position.set(s.x, 0, s.z);
+    m.root.rotation.y = s.h;
+    m.pivot.rotation.y = s.spinAngle;
+    m.pivot.position.y = s.hop > 0 ? Math.sin((s.hop / 0.25) * Math.PI) * 0.5 : 0;
+    m.pivot.rotation.z = s.drifting ? -s.driftDir * 0.12 : 0;
+    m.flame.visible = s.boost > 0;
+    m.flame.scale.z = 0.8 + 0.4 * Math.sin(time * 40);
+  }
 }
 
-function step(dt: number): void {
+function emitDriftFx(): void {
+  for (let i = 0; i < race.karts.length; i++) {
+    const s = race.karts[i].state;
+    if (!s.drifting) continue;
+    const c = Math.cos(s.h);
+    const sn = Math.sin(s.h);
+    for (let side = -1; side <= 1; side += 2) {
+      // Rear wheel in world space: local (side * 0.95, -1.0)
+      const lx = side * 0.95;
+      const lz = -1.0;
+      const wx = s.x + lx * c + lz * sn;
+      const wz = s.z - lx * sn + lz * c;
+      if (s.driftLevel > 0) fx.spark(wx, 0.3, wz, s.driftLevel);
+      else if (Math.random() < 0.4) fx.smoke(wx, 0.3, wz);
+    }
+  }
+}
+
+function advance(dt: number): void {
   time += dt;
-  const left = keys.has('ArrowLeft') || keys.has('KeyA');
-  const right = keys.has('ArrowRight') || keys.has('KeyD');
-  input.steer = (left ? 1 : 0) - (right ? 1 : 0);
-  input.gas = keys.has('ArrowUp') || keys.has('KeyW');
-  input.brake = keys.has('ArrowDown') || keys.has('KeyS');
-  input.drift = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const phase = race.phase;
+  controls.autoGas = phase === 'race';
+  controls.capture = phase === 'countdown' || phase === 'race' || phase === 'finish' || phase === 'grid';
+  if (controls.takePause() && race.canPause()) {
+    race.togglePause();
+  }
+  if (controls.takeMute()) muted = !muted;
+  controls.takeItem();
+  controls.read(playerIn);
+  race.update(dt, playerIn, controls.resetHeld);
+}
 
-  stepKart(kart, input, isOffRoad(loc.offset), dt);
-  locate(track.samples, loc, kart.x, kart.z);
-  applyBarrier(track.samples, loc, kart);
+function tick(dt: number): void {
+  advance(dt);
+  syncModels();
+  const menu = race.phase === 'menu' || race.phase === 'results';
+  const s = race.player.state;
+  rig.update(camera, s, dt, menu ? 'orbit' : 'chase', race.phase === 'finish' || race.phase === 'results');
+  if (!race.paused) {
+    emitDriftFx();
+    fx.update(dt);
+  }
+  hud.setPaused(race.paused);
+  hud.tick(dt);
 
-  model.root.position.set(kart.x, 0, kart.z);
-  model.root.rotation.y = kart.h;
-  model.pivot.rotation.y = kart.spinAngle;
-  model.pivot.position.y = kart.hop > 0 ? Math.sin((kart.hop / 0.25) * Math.PI) * 0.5 : 0;
-  model.pivot.rotation.z = kart.drifting ? -kart.driftDir * 0.12 : 0;
-  model.flame.visible = kart.boost > 0;
-  model.flame.scale.z = 0.8 + 0.4 * Math.sin(time * 40);
-
-  placeCamera(Math.min(1, 6 * dt));
+  if (race.phase === 'countdown') {
+    const n = countdownNumber(race.countdown);
+    if (n !== lastCount) {
+      lastCount = n;
+      hud.banner(String(n), 1.05);
+    }
+  }
+  if (race.phase === 'race' && race.wrongWay) hud.banner('WRONG WAY', 0.3);
+  hudAcc += dt;
+  if (hudAcc >= 0.1 && race.phase !== 'menu') {
+    hudAcc = 0;
+    hud.setRace(race.player.rank, race.karts.length, race.playerLap, race.totalLaps, race.playerLapTime, Math.min(race.player.bestLap, race.storedBest));
+  }
   track.update(time, camera.position.x, camera.position.z);
 }
 
-loadTrack(TRACKS[0]);
+loadTrack(TRACKS.find((t) => t.id === settings.track) ?? TRACKS[0]);
 
 let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, MAX_DELTA);
   last = now;
-  step(dt);
+  tick(dt);
   renderer.render(track.scene, camera);
   requestAnimationFrame(frame);
 }
@@ -116,13 +259,13 @@ requestAnimationFrame(frame);
 // Debug hook for tests
 (window as unknown as { __miniPrix: unknown }).__miniPrix = {
   get state() {
-    return kart;
+    return race.player.state;
   },
   get locator() {
-    return loc;
+    return race.player.loc;
   },
   get input() {
-    return input;
+    return playerIn;
   },
   get trackId() {
     return track.def.id;
@@ -130,8 +273,36 @@ requestAnimationFrame(frame);
   get info() {
     return renderer.info;
   },
+  get race() {
+    return race;
+  },
+  get phase() {
+    return race.phase;
+  },
+  get muted() {
+    return muted;
+  },
+  get camera() {
+    return camera;
+  },
   setTrack(id: string) {
     const d = TRACKS.find((x) => x.id === id);
     if (d) loadTrack(d);
+  },
+  startRace(opts?: { laps?: number; auto?: boolean }) {
+    if (opts?.laps) settings.laps = opts.laps;
+    if (opts?.auto !== undefined) race.playerAuto = opts.auto;
+    startRace();
+  },
+  setAuto(v: boolean) {
+    race.playerAuto = v;
+  },
+  /** Fast-forward the simulation by `seconds` in fixed steps without rendering. */
+  advance(seconds: number) {
+    const dt = 1 / 60;
+    for (let t = 0; t < seconds; t += dt) {
+      advance(dt);
+    }
+    syncModels();
   },
 };

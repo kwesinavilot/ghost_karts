@@ -6,7 +6,10 @@ type Hook = {
     locator: { offset: number; index: number; laps: number };
     info: { render: { calls: number; triangles: number } };
     trackId: string;
+    phase: string;
     setTrack(id: string): void;
+    startRace(o?: { laps?: number; auto?: boolean }): void;
+    advance(s: number): void;
   };
 };
 
@@ -20,9 +23,15 @@ test('loads both tracks without console errors and the kart can be driven', asyn
   await page.goto('/');
   await expect(page.locator('canvas')).toBeVisible();
   for (const id of ['sunny', 'spooky']) {
-    await page.evaluate((i) => (window as unknown as Hook).__miniPrix.setTrack(i), id);
+    await page.evaluate((i) => {
+      const h = (window as unknown as Hook).__miniPrix;
+      h.setTrack(i);
+      h.startRace();
+      h.advance(5);
+    }, id);
     await page.keyboard.down('ArrowUp');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => (window as unknown as Hook).__miniPrix.advance(1.5));
     await page.keyboard.up('ArrowUp');
     const r = await page.evaluate(() => {
       const h = (window as unknown as Hook).__miniPrix;
@@ -39,9 +48,15 @@ test('loads both tracks without console errors and the kart can be driven', asyn
 
 test('driving straight into the wall stops at the barrier', async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(() => {
+    const h = (window as unknown as Hook).__miniPrix;
+    h.startRace();
+    h.advance(5);
+  });
   await page.keyboard.down('ArrowUp');
   await page.keyboard.down('ArrowLeft');
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => (window as unknown as Hook).__miniPrix.advance(3));
   const off = await page.evaluate(() => Math.abs((window as unknown as Hook).__miniPrix.locator.offset));
   await page.keyboard.up('ArrowUp');
   await page.keyboard.up('ArrowLeft');
