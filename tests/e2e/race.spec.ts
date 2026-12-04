@@ -119,3 +119,28 @@ test('touch buttons exist at least 64px and hold together', async ({ browser }) 
   }
   await ctx.close();
 });
+
+test('driving through an item box fills the HUD item slot', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sunny Circuit' }).click();
+  await page.locator('#start').click();
+  await page.evaluate(() => {
+    const h = (window as unknown as Hook).__miniPrix;
+    h.setAuto(true);
+    h.advance(6);
+  });
+  const seen = new Set<string>();
+  for (let i = 0; i < 100 && !seen.has('roulette'); i++) {
+    await page.evaluate(() => (window as unknown as Hook).__miniPrix.advance(0.25));
+    seen.add((await page.locator('#hud-item').getAttribute('data-item')) ?? '');
+  }
+  expect(seen.has('roulette')).toBe(true);
+  let held = '';
+  for (let i = 0; i < 10 && !/^(turbo|shell|oil)$/.test(held); i++) {
+    await page.evaluate(() => (window as unknown as Hook).__miniPrix.advance(0.2));
+    held = (await page.locator('#hud-item').getAttribute('data-item')) ?? '';
+  }
+  expect(held).toMatch(/^(turbo|shell|oil)$/);
+  expect(errors).toEqual([]);
+});

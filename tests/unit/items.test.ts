@@ -249,3 +249,62 @@ describe('no stuck karts', () => {
     }
   });
 });
+
+describe('player pickup through the real race loop', () => {
+  it('a kart that took a box a moment ago does not empty it for the player', () => {
+    const set = def.itemSets[0];
+    const ai = kartAt(set, 0, false);
+    const player = kartAt(set, 0, true);
+    const { sys } = setup([player, ai]);
+    ai.state.x += 0.5;
+    sys.boxTimer.fill(0);
+    // AI is at the box first, player arrives 0.5 s later
+    const aiOnly = new ItemSystem(t, def, [ai, player], 7);
+    player.state.x += 1000;
+    aiOnly.update(dt);
+    expect(ai.item.roulette).toBeGreaterThan(0);
+    player.state.x -= 1000;
+    for (let f = 0; f < 30; f++) aiOnly.update(dt);
+    expect(player.item.roulette).toBeGreaterThan(0);
+  });
+
+  for (const d of TRACKS) {
+    for (const frame of [1 / 60, 1 / 30]) {
+      it(`${d.id}: player gets a roulette, then an item, at every box set it enters empty handed (dt ${frame.toFixed(3)})`, () => {
+        const race = new Race(sampleTrack(d.points), 0xffffff, d, 3);
+        race.playerAuto = true;
+        race.begin(3);
+        const idle = createInput();
+        const p = race.player;
+        let entered = 0;
+        let rolled = 0;
+        let resolved = 0;
+        const inside = new Array<boolean>(race.items.boxes.length).fill(false);
+        let waiting = false;
+        for (let f = 0; f < 120 / frame && race.phase !== 'results'; f++) {
+          const wasEmpty = p.item.held === 'none' && p.item.roulette === 0;
+          race.update(frame, idle, false);
+          if (race.phase !== 'race') continue;
+          if (waiting && p.item.roulette === 0 && p.item.held !== 'none') {
+            resolved++;
+            waiting = false;
+          }
+          race.items.boxes.forEach((b, j) => {
+            const near = Math.hypot(p.state.x - b.x, p.state.z - b.z) <= 2.6;
+            if (near && !inside[j] && wasEmpty) {
+              entered++;
+              if (p.item.roulette > 0) {
+                rolled++;
+                waiting = true;
+              }
+            }
+            inside[j] = near;
+          });
+        }
+        expect(entered).toBeGreaterThanOrEqual(3);
+        expect(rolled).toBe(entered);
+        expect(resolved).toBeGreaterThanOrEqual(rolled - 1);
+      });
+    }
+  }
+});

@@ -92,7 +92,10 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       if (k.isPlayer) audio.play('boost');
       break;
     case 'itemget':
-      if (k.isPlayer) audio.play('pickup');
+      if (k.isPlayer) {
+        audio.play('pickup');
+        hud.banner('ITEM!', 0.5);
+      }
       break;
     case 'itemuse':
       if (k.isPlayer && s.boost > 0) audio.play('boost');
