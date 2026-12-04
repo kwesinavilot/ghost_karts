@@ -190,8 +190,8 @@ export class Hud {
     }
   }
 
-  setRace(rank: number, total: number, lap: number, laps: number, lapTime: number, best: number): void {
-    const t = `${rank} / ${total}\nLap ${lap} / ${laps}\n${formatTime(lapTime)}  Best ${formatTime(best)}`;
+  setRace(rank: number, total: number, lap: number, laps: number, lapTime: number, best: number, item = '-'): void {
+    const t = `${rank} / ${total}\nLap ${lap} / ${laps}\n${formatTime(lapTime)}  Best ${formatTime(best)}\nItem ${item}`;
     if (t !== this.infoText) {
       this.infoText = t;
       this.info.style.whiteSpace = 'pre';

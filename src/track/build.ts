@@ -45,6 +45,8 @@ export interface BuiltTrack {
   /** World positions of item boxes (15). */
   itemBoxes: { x: number; z: number }[];
   itemMesh: InstancedMesh;
+  /** 1 when the box is shown, 0 while it waits to respawn. Written by the game, read each frame. */
+  boxVisible: Uint8Array;
   /** Call every frame with the camera position. */
   update(time: number, camX: number, camZ: number): void;
   dispose(): void;
@@ -389,12 +391,13 @@ export function buildTrack(def: TrackDef): BuiltTrack {
   scene.add(skyGroup);
 
   const base = itemBoxes.map((b) => b);
+  const boxVisible = new Uint8Array(base.length).fill(1);
   function update(time: number, camX: number, camZ: number): void {
     skyGroup.position.set(camX, 0, camZ);
     for (let i = 0; i < base.length; i++) {
       dummy.position.set(base[i].x, 1.6 + Math.sin(time * 2 + i) * 0.2, base[i].z);
       dummy.rotation.set(0.4, time * 1.6 + i, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.setScalar(boxVisible[i] ? 1 : 0.0001);
       dummy.updateMatrix();
       itemMesh.setMatrixAt(i, dummy.matrix);
     }
@@ -421,5 +424,5 @@ export function buildTrack(def: TrackDef): BuiltTrack {
     pumpkins?.dispose();
   }
 
-  return { def, samples: t, scene, pads, itemBoxes, itemMesh, update, dispose };
+  return { def, samples: t, scene, pads, itemBoxes, itemMesh, boxVisible, update, dispose };
 }

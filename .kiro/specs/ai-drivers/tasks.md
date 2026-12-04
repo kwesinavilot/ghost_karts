@@ -1,7 +1,7 @@
 # AI drivers: tasks
 
-- [ ] Line following and corner speed
-- [ ] Overtaking and recovery
-- [ ] Rubber banding
-- [ ] Kart collisions
-- [ ] Simulated lap tests
+- [x] Line following and corner speed
+- [x] Overtaking and recovery
+- [x] Rubber banding
+- [x] Kart collisions
+- [x] Simulated lap tests

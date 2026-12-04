@@ -3,6 +3,7 @@ import { MAX_DELTA, PIXEL_RATIO_CAP_DESKTOP, PIXEL_RATIO_CAP_TOUCH } from './con
 import { CameraRig } from './camera';
 import { Controls } from './input';
 import { Fx, SPARK_COLORS } from './fx';
+import { ItemView } from './items-view';
 import { Hud } from './hud';
 import { createKartModel, disposeKartModel, KART_COLORS, type KartModel } from './kart/model';
 import { createInput } from './kart/physics';
@@ -29,6 +30,7 @@ const settings = defaultSettings();
 let track: BuiltTrack;
 let race: Race;
 let models: KartModel[] = [];
+let itemView: ItemView | null = null;
 let muted = false;
 let time = 0;
 let lastCount = -1;
@@ -88,10 +90,25 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       hud.showResults(race.results, race.player.bestLap, race.newRecord, race.totalLaps);
       controls.setTouchVisible(false);
       break;
+    case 'hit':
+      if (k.isPlayer) {
+        hud.banner('HIT!', 0.9);
+        fx.burst(s.x, 1, s.z, 1, 0.8, 0.2, 18);
+      }
+      break;
+    case 'incoming':
+      if (k.isPlayer) hud.banner('SHELL INCOMING', 1);
+      break;
     case 'reset':
       hud.banner('BACK ON TRACK', 0.8);
       break;
   }
+}
+
+function itemLabel(): string {
+  const it = race.player.item;
+  if (it.roulette > 0) return '?';
+  return it.held === 'none' ? '-' : it.held;
 }
 
 function saveBestLap(): void {
@@ -105,11 +122,13 @@ function loadTrack(def: TrackDef): void {
       disposeKartModel(m);
     }
     track.scene.remove(fx.points);
+    itemView?.dispose();
     track.dispose();
   }
   track = buildTrack(def);
   settings.track = def.id;
-  race = new Race(track.samples, KART_COLORS[settings.color]);
+  race = new Race(track.samples, KART_COLORS[settings.color], def, (Math.random() * 1e9) | 0);
+  itemView = new ItemView(race.items, track.scene);
   race.storedBest = loadBest(def.id) ?? Infinity;
   race.onEvent = onRaceEvent;
   models = race.karts.map((k) => {
@@ -210,9 +229,11 @@ function advance(dt: number): void {
     race.togglePause();
   }
   if (controls.takeMute()) muted = !muted;
-  controls.takeItem();
+  const itemPressed = controls.takeItem();
   controls.read(playerIn);
-  race.update(dt, playerIn, controls.resetHeld);
+  race.update(dt, playerIn, controls.resetHeld, itemPressed);
+  const bt = race.items.boxTimer;
+  for (let i = 0; i < bt.length; i++) track.boxVisible[i] = bt[i] > 0 ? 0 : 1;
 }
 
 function tick(dt: number): void {
@@ -239,8 +260,9 @@ function tick(dt: number): void {
   hudAcc += dt;
   if (hudAcc >= 0.1 && race.phase !== 'menu') {
     hudAcc = 0;
-    hud.setRace(race.player.rank, race.karts.length, race.playerLap, race.totalLaps, race.playerLapTime, Math.min(race.player.bestLap, race.storedBest));
+    hud.setRace(race.player.rank, race.karts.length, race.playerLap, race.totalLaps, race.playerLapTime, Math.min(race.player.bestLap, race.storedBest), itemLabel());
   }
+  itemView?.update(time);
   track.update(time, camera.position.x, camera.position.z);
 }
 
@@ -293,6 +315,10 @@ requestAnimationFrame(frame);
     if (opts?.laps) settings.laps = opts.laps;
     if (opts?.auto !== undefined) race.playerAuto = opts.auto;
     startRace();
+  },
+  /** Use the player's held item (same as the item key). */
+  useItem() {
+    return race.items.use(race.player);
   },
   setAuto(v: boolean) {
     race.playerAuto = v;

@@ -3,7 +3,15 @@ import { expect, test, type Page } from '@playwright/test';
 type Hook = {
   __miniPrix: {
     phase: string;
-    race: { clock: { elapsed: number }; paused: boolean; results: { name: string }[] };
+    race: {
+      clock: { elapsed: number };
+      paused: boolean;
+      results: { name: string; finished: boolean }[];
+      player: { loc: { laps: number }; item: { held: string } };
+      items: { shells: { active: boolean }[] };
+    };
+    setTrack(id: string): void;
+    useItem(): boolean;
     startRace(o?: { laps?: number; auto?: boolean }): void;
     setAuto(v: boolean): void;
     advance(s: number): void;
@@ -40,6 +48,40 @@ for (const [id, name] of [['sunny', 'Sunny Circuit'], ['spooky', 'Spooky Hollow'
     await expect(page.locator('#menu-panel')).toBeVisible();
     // Choices persist for the session
     await expect(page.locator('button[data-laps="2"]')).toHaveClass(/sel/);
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const id of ['sunny', 'spooky'] as const) {
+  test(`scripted player completes 3 laps on ${id} with items and AI`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/');
+    const out = await page.evaluate((trackId) => {
+      const h = (window as unknown as Hook).__miniPrix;
+      h.setTrack(trackId);
+      h.startRace({ laps: 3, auto: true });
+      // Give the player a shell part way through and fire it
+      h.advance(30);
+      h.race.player.item.held = 'shell';
+      const fired = h.useItem();
+      const shellOut = h.race.items.shells.some((s) => s.active);
+      h.advance(330);
+      return {
+        phase: h.phase,
+        laps: h.race.player.loc.laps,
+        fired,
+        shellOut,
+        finished: h.race.results.filter((k) => k.finished).length,
+        count: h.race.results.length,
+      };
+    }, id);
+    expect(out.fired).toBe(true);
+    expect(out.shellOut).toBe(true);
+    expect(out.phase).toBe('results');
+    expect(out.laps).toBeGreaterThanOrEqual(3);
+    expect(out.count).toBe(6);
+    expect(out.finished).toBe(6);
+    await expect(page.locator('#results-panel tr')).toHaveCount(6);
     expect(errors).toEqual([]);
   });
 }

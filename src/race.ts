@@ -21,13 +21,16 @@ import {
   WRONG_WAY_DELAY,
   WRONG_WAY_MIN_SPEED,
 } from './constants';
-import { AI_DRIVERS, aiControl } from './ai';
+import { AI_DRIVERS, aiControl, aiWantsItem, createMind, resetMind, rubberSkill, type AIMind } from './ai';
+import { ItemSystem, createItemSlot, type ItemEvent, type ItemSlot } from './items';
+import { collideAll } from './kart/collide';
+import type { TrackDef } from './track/data';
 import { applyBarrier, createLocator, isOffRoad, locate, resetLocator, type Locator } from './kart/locate';
 import { addBoost, createInput, createKartState, step as stepKart, type KartInput, type KartState } from './kart/physics';
 import type { TrackSamples } from './track/sampling';
 
 export type Phase = 'menu' | 'grid' | 'countdown' | 'race' | 'finish' | 'results';
-export type RaceEvent = 'go' | 'rocket' | 'stall' | 'lap' | 'newbest' | 'finish' | 'results' | 'turbo' | 'reset';
+export type RaceEvent = 'go' | 'rocket' | 'stall' | 'lap' | 'newbest' | 'finish' | 'results' | 'turbo' | 'reset' | 'hit' | 'incoming' | 'itemget' | 'itemuse' | 'pad' | 'bump';
 
 /** Choices made in the menu. They persist for the browser session. */
 export interface RaceSettings {
@@ -144,14 +147,19 @@ export interface RaceKart {
   finishOrder: number;
   finishTime: number;
   stuck: number;
+  /** Times the stuck rule put this kart back on the centreline. */
+  resets: number;
+  item: ItemSlot;
+  mind: AIMind;
 }
 
-function newKart(name: string, color: number, isPlayer: boolean, skill: number, lane: number): RaceKart {
+function newKart(name: string, color: number, isPlayer: boolean, skill: number, lane: number, padCount: number, seed: number): RaceKart {
   return {
     name, color, isPlayer, skill, lane,
     state: createKartState(), input: createInput(), loc: createLocator(0),
     lapsMax: -1, lapStart: 0, bestLap: Infinity, progress: 0, rank: 1,
-    finished: false, finishOrder: 0, finishTime: 0, stuck: 0,
+    finished: false, finishOrder: 0, finishTime: 0, stuck: 0, resets: 0,
+    item: createItemSlot(padCount), mind: createMind(seed),
   };
 }
 
@@ -178,15 +186,27 @@ export class Race {
   private finishCount = 0;
   private time = 0;
 
-  constructor(readonly samples: TrackSamples, playerColor: number) {
+  readonly items: ItemSystem;
+
+  constructor(readonly samples: TrackSamples, playerColor: number, def: TrackDef | null = null, seed = 1) {
+    const padCount = def ? def.pads.length : 0;
     for (let i = 0, a = 0; i < KART_COUNT; i++) {
-      if (i === PLAYER_SLOT) this.karts.push(newKart('You', playerColor, true, 1, 0));
+      if (i === PLAYER_SLOT) this.karts.push(newKart('You', playerColor, true, 1, 0, padCount, seed + i));
       else {
         const d = AI_DRIVERS[a++];
-        this.karts.push(newKart(d.name, d.color, false, d.skill, d.lane));
+        this.karts.push(newKart(d.name, d.color, false, d.skill, d.lane, padCount, seed + i));
       }
     }
     this.player = this.karts[PLAYER_SLOT];
+    this.items = new ItemSystem(samples, def, this.karts, seed);
+    this.items.onEvent = (e: ItemEvent, k) => {
+      const rk = k as RaceKart;
+      if (e === 'hit') this.emit('hit', rk);
+      else if (e === 'incoming') this.emit('incoming', rk);
+      else if (e === 'pickup') this.emit('itemget', rk);
+      else if (e === 'use') this.emit('itemuse', rk);
+      else this.emit('pad', rk);
+    };
     this.placeGrid();
   }
 
@@ -232,6 +252,8 @@ export class Race {
       k.finishOrder = 0;
       k.finishTime = 0;
       k.stuck = 0;
+      k.resets = 0;
+      resetMind(k.mind);
       k.input.steer = 0;
       k.input.gas = k.input.brake = k.input.drift = false;
     }
@@ -273,6 +295,7 @@ export class Race {
     this.wrongWayTimer = 0;
     this.resetHold = 0;
     this.results = [];
+    this.items.reset();
     this.placeGrid();
     this.phase = 'grid';
   }
@@ -301,7 +324,7 @@ export class Race {
   }
 
   /** Advance the race. `resetHeld` is true while the player holds the reset key. */
-  update(dt: number, playerIn: KartInput, resetHeld: boolean): void {
+  update(dt: number, playerIn: KartInput, resetHeld: boolean, itemPressed = false): void {
     if (this.clock.paused) return;
     this.time += dt;
     switch (this.phase) {
@@ -314,7 +337,7 @@ export class Race {
         break;
       case 'race':
       case 'finish':
-        this.simulate(dt, playerIn, resetHeld);
+        this.simulate(dt, playerIn, resetHeld, itemPressed);
         break;
       default:
         break;
@@ -335,7 +358,7 @@ export class Race {
     this.emit('go', this.player);
   }
 
-  private simulate(dt: number, playerIn: KartInput, resetHeld: boolean): void {
+  private simulate(dt: number, playerIn: KartInput, resetHeld: boolean, itemPressed: boolean): void {
     this.clock.tick(dt);
     const t = this.samples;
     const p = this.player;
@@ -359,8 +382,8 @@ export class Race {
         k.input.brake = playerIn.brake;
         k.input.drift = playerIn.drift;
       } else {
-        const skill = k.finished ? FINISH_SKILL : k.isPlayer ? 0.95 : k.skill;
-        aiControl(t, s, k.loc, skill, k.finished ? 0 : k.lane, this.time, k.input);
+        const skill = k.finished ? FINISH_SKILL : k.isPlayer ? 0.95 : rubberSkill(k.skill, p.progress, k.progress);
+        aiControl(t, s, k.loc, skill, k.finished ? 0 : k.lane, this.time, k.input, k.mind, this.karts, dt);
       }
       stepKart(s, k.input, isOffRoad(k.loc.offset), dt);
       locate(t, k.loc, s.x, s.z);
@@ -374,7 +397,21 @@ export class Race {
 
       if (!k.isPlayer || this.playerAuto) {
         k.stuck = Math.abs(s.speed) < STUCK_SPEED && !k.finished ? k.stuck + dt : 0;
-        if (k.stuck >= STUCK_TIME) this.resetKart(k, 0);
+        if (k.stuck >= STUCK_TIME) {
+          this.resetKart(k, 0);
+          k.resets++;
+        }
+      }
+    }
+
+    collideAll(this.karts);
+    this.items.update(dt);
+    for (let i = 0; i < this.karts.length; i++) {
+      const k = this.karts[i];
+      if (k.isPlayer && !k.finished && !this.playerAuto) {
+        if (itemPressed) this.items.use(k);
+      } else if (aiWantsItem(k.item.held, k.mind, k.state, this.karts, dt) && k.item.roulette <= 0) {
+        this.items.use(k);
       }
     }
 

@@ -106,3 +106,58 @@ export const GRID_FIRST_ROW = 6;
 export const GRID_ROW_GAP = 8;
 export const GRID_LATERAL = 3.2;
 export const FINISH_SKILL = 0.85;
+
+// AI drivers (spec section 5)
+export const AI_LOOK_BASE = 6;
+export const AI_LOOK_SPEED = 0.35;
+export const AI_CORNER_WINDOW = 18;
+export const AI_MIN_TARGET_SPEED = 17;
+export const AI_CORNER_GAIN = 8;
+export const AI_CORNER_FREE_TURN = 0.04;
+export const AI_BRAKE_OVER = 6;
+export const AI_LANE_LIMIT = 6;
+export const AI_WEAVE = 2;
+export const AI_OVERTAKE_AHEAD = 14;
+export const AI_OVERTAKE_SIDE = 3;
+export const AI_OVERTAKE_SHIFT = 4;
+export const AI_SHIFT_RATE = 3;
+export const AI_STEER_GAIN = 2.2;
+export const RUBBER_RANGE = 0.07;
+export const RUBBER_WINDOW = 120;
+export const RUBBER_SKILL_CAP = 1.04;
+export const AI_ITEM_DELAY_MIN = 1.5;
+export const AI_ITEM_DELAY_MAX = 4;
+export const AI_ITEM_FORCE_AFTER = 10;
+export const AI_SHELL_RANGE = 80;
+export const AI_SHELL_SIDE = 14;
+export const AI_OIL_RANGE = 30;
+export const AI_OIL_SIDE = 8;
+
+// Items, boxes and pads (spec section 6)
+export const ITEM_ROULETTE_TIME = 1.2;
+export const ITEM_BOX_RESPAWN = 4;
+export const ITEM_BOX_RADIUS = 2.6;
+export const TURBO_BOOST = 1.6;
+export const SHELL_SPEED = 58;
+export const SHELL_HOMING_RANGE = 60;
+export const SHELL_HIT_RADIUS = 2;
+export const SHELL_LIFE = 7;
+export const SHELL_SELF_IMMUNITY = 0.15;
+export const SHELL_SPIN = 1.1;
+export const SHELL_TURN_RATE = 5;
+export const SHELL_MAX = 8;
+export const OIL_BEHIND = 3;
+export const OIL_RADIUS = 2.4;
+export const OIL_LIFE = 20;
+export const OIL_SPIN = 0.9;
+export const OIL_OWNER_ARM = 0.5;
+export const OIL_MAX = 12;
+export const ODDS_FIRST = { turbo: 0.4, shell: 0.1, oil: 0.5 } as const;
+export const ODDS_OTHER = { turbo: 0.4, shell: 0.5, oil: 0.1 } as const;
+export const PAD_RADIUS = 4.4;
+export const PAD_BOOST = 1.2;
+export const PAD_COOLDOWN = 0.5;
+
+// Kart to kart contact
+export const KART_CLOSING_MIN = 0.5;
+export const KART_RESTITUTION = 0.2;
