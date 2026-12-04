@@ -1,4 +1,4 @@
-# Mini Prix
+# Ghost Prix
 
 A single-player cartoon kart racer for any modern browser, phones included. Race 5 AI karts (Rex, Mina, Bolt, Juno, Pip) over 3 laps on Sunny Circuit or Spooky Hollow. Everything is generated in code: models, textures and sounds.
 

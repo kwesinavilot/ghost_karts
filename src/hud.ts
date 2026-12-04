@@ -8,6 +8,8 @@ import type { Race, RaceKart, RaceSettings } from './race';
 const CSS = `
 #hud .panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(16,24,48,.86);border:2px solid rgba(255,255,255,.35);border-radius:16px;padding:16px 20px;max-width:min(92vw,520px);max-height:92vh;overflow:auto;pointer-events:auto;font-family:'Space Grotesk',system-ui,sans-serif;text-align:center;box-sizing:border-box}
 #hud .panel h1{font-family:'Bungee',system-ui,sans-serif;font-size:30px;margin:0 0 8px}
+#hud .panel h1.logo{display:flex;align-items:center;gap:10px;color:#e8e4ff;text-shadow:0 0 12px #8a7cff}
+#hud .ghost-logo{position:relative;flex:none;width:34px;height:38px;background:#f4f1ff;border-radius:17px 17px 3px 3px;box-shadow:0 0 14px #8a7cff;background-image:radial-gradient(circle at 10px 15px,#1a1236 3px,transparent 3.5px),radial-gradient(circle at 24px 15px,#1a1236 3px,transparent 3.5px),radial-gradient(ellipse at 17px 25px,#1a1236 3px 4px,transparent 4.5px);clip-path:polygon(0 0,100% 0,100% 100%,83% 88%,66% 100%,50% 88%,33% 100%,16% 88%,0 100%)}
 #hud .panel h2{font-size:14px;margin:10px 0 4px;opacity:.8;font-weight:600}
 #hud .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #hud button.opt{min-width:64px;min-height:44px;border-radius:10px;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);color:#fff;font:600 15px 'Space Grotesk',system-ui,sans-serif;cursor:pointer;padding:6px 12px}
@@ -152,7 +154,15 @@ export class Hud {
 
   private buildMenu(s: RaceSettings): void {
     const m = this.menu;
-    m.append(el('h1', '', 'Mini Prix'));
+    const logo = el('h1', 'logo');
+    logo.setAttribute('aria-label', 'Ghost Prix');
+    const ghost = document.createElement('span');
+    ghost.className = 'ghost-logo';
+    ghost.setAttribute('aria-hidden', 'true');
+    const title = document.createElement('span');
+    title.textContent = 'Ghost Prix';
+    logo.append(ghost, title);
+    m.append(logo);
     m.append(el('h2', '', 'Track'));
     const tr = el('div', 'row');
     for (const t of TRACKS) {

@@ -1,9 +1,22 @@
 // Best lap persistence. Every call is safe when storage is missing or throws.
-const PREFIX = 'miniprix.best.';
+const PREFIX = 'ghostprix.best.';
+const OLD_PREFIX = 'miniprix.best.';
 
 export function loadBest(trackId: string): number | null {
   try {
-    const v = parseFloat(localStorage.getItem(PREFIX + trackId) ?? '');
+    let raw = localStorage.getItem(PREFIX + trackId);
+    if (raw === null) {
+      // Migrate a best lap saved under the old key so it is not lost.
+      raw = localStorage.getItem(OLD_PREFIX + trackId);
+      if (raw !== null) {
+        try {
+          localStorage.setItem(PREFIX + trackId, raw);
+        } catch {
+          // Migration is best effort.
+        }
+      }
+    }
+    const v = parseFloat(raw ?? '');
     return Number.isFinite(v) && v > 0 ? v : null;
   } catch {
     return null;
@@ -22,12 +35,13 @@ export interface Settings {
   muted: boolean;
 }
 
-const SETTINGS_KEY = 'miniprix.settings';
+const SETTINGS_KEY = 'ghostprix.settings';
+const OLD_SETTINGS_KEY = 'miniprix.settings';
 
 export function loadSettings(): Settings {
   const out: Settings = { muted: false };
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings> | null;
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem(OLD_SETTINGS_KEY) ?? '{}') as Partial<Settings> | null;
     if (raw && typeof raw.muted === 'boolean') out.muted = raw.muted;
   } catch {
     // Missing, blocked or corrupt storage falls back to defaults.

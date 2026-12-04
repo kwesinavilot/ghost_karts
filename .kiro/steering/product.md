@@ -1,6 +1,6 @@
 # Product
 
-Mini Prix is a single-player cartoon kart racer for any modern browser, phones included. It ships as a static site on Vercel.
+Ghost Prix is a single-player cartoon kart racer for any modern browser, phones included. It ships as a static site on Vercel.
 
 ## Goals
 - Race 5 AI karts over 3 laps on low-poly tracks with drifting, mini-turbo boosts, item boxes, boost pads and a podium.

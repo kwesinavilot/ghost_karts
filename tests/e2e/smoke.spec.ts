@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 type Hook = {
-  __miniPrix: {
+  __ghostPrix: {
     state: { x: number; z: number; speed: number; drifting: number };
     locator: { offset: number; index: number; laps: number };
     info: { render: { calls: number; triangles: number } };
@@ -24,17 +24,17 @@ test('loads both tracks without console errors and the kart can be driven', asyn
   await expect(page.locator('#app canvas')).toBeVisible();
   for (const id of ['sunny', 'spooky']) {
     await page.evaluate((i) => {
-      const h = (window as unknown as Hook).__miniPrix;
+      const h = (window as unknown as Hook).__ghostPrix;
       h.setTrack(i);
       h.startRace();
       h.advance(5);
     }, id);
     await page.keyboard.down('ArrowUp');
     await page.waitForTimeout(1000);
-    await page.evaluate(() => (window as unknown as Hook).__miniPrix.advance(1.5));
+    await page.evaluate(() => (window as unknown as Hook).__ghostPrix.advance(1.5));
     await page.keyboard.up('ArrowUp');
     const r = await page.evaluate(() => {
-      const h = (window as unknown as Hook).__miniPrix;
+      const h = (window as unknown as Hook).__ghostPrix;
       return { s: { ...h.state }, l: { ...h.locator }, calls: h.info.render.calls, tris: h.info.render.triangles, id: h.trackId };
     });
     expect(r.id).toBe(id);
@@ -49,15 +49,15 @@ test('loads both tracks without console errors and the kart can be driven', asyn
 test('driving straight into the wall stops at the barrier', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    const h = (window as unknown as Hook).__miniPrix;
+    const h = (window as unknown as Hook).__ghostPrix;
     h.startRace();
     h.advance(5);
   });
   await page.keyboard.down('ArrowUp');
   await page.keyboard.down('ArrowLeft');
   await page.waitForTimeout(3000);
-  await page.evaluate(() => (window as unknown as Hook).__miniPrix.advance(3));
-  const off = await page.evaluate(() => Math.abs((window as unknown as Hook).__miniPrix.locator.offset));
+  await page.evaluate(() => (window as unknown as Hook).__ghostPrix.advance(3));
+  const off = await page.evaluate(() => Math.abs((window as unknown as Hook).__ghostPrix.locator.offset));
   await page.keyboard.up('ArrowUp');
   await page.keyboard.up('ArrowLeft');
   expect(off).toBeLessThanOrEqual(16.5);

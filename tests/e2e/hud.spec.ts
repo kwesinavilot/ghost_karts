@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 type Hook = {
-  __miniPrix: {
+  __ghostPrix: {
     audioStarted: boolean;
     muted: boolean;
     quality: number;
@@ -17,7 +17,7 @@ const IDS = ['#hud-rank', '#hud-lap', '#hud-times', '#hud-item', '#hud-minimap',
 async function startRace(page: Page, url = '/'): Promise<void> {
   await page.goto(url);
   await page.evaluate(() => {
-    const h = (window as unknown as Hook).__miniPrix;
+    const h = (window as unknown as Hook).__ghostPrix;
     h.startRace();
     h.advance(6);
   });
@@ -101,10 +101,10 @@ test('HUD is visible with touch controls in landscape and all buttons respond', 
 
 test('best lap persists across reload', async ({ page }) => {
   await page.goto('/');
-  await page.evaluate(() => localStorage.setItem('miniprix.best.sunny', '47.5'));
+  await page.evaluate(() => localStorage.setItem('ghostprix.best.sunny', '47.5'));
   await page.reload();
   await page.evaluate(() => {
-    const h = (window as unknown as Hook).__miniPrix;
+    const h = (window as unknown as Hook).__ghostPrix;
     h.startRace();
     h.advance(6);
   });
@@ -126,16 +126,16 @@ test('no audio context before the first interaction, M mutes after', async ({ pa
   });
   await page.goto('/');
   await page.evaluate(() => {
-    const h = (window as unknown as Hook).__miniPrix;
+    const h = (window as unknown as Hook).__ghostPrix;
     h.startRace();
     h.advance(6);
   });
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => (window as unknown as { __ctxCount: number }).__ctxCount)).toBe(0);
-  expect(await page.evaluate(() => (window as unknown as Hook).__miniPrix.audioStarted)).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as Hook).__ghostPrix.audioStarted)).toBe(false);
   await page.keyboard.press('KeyM');
   expect(await page.evaluate(() => (window as unknown as { __ctxCount: number }).__ctxCount)).toBe(1);
-  const muted = (): Promise<boolean> => page.evaluate(() => (window as unknown as Hook).__miniPrix.muted);
+  const muted = (): Promise<boolean> => page.evaluate(() => (window as unknown as Hook).__ghostPrix.muted);
   await expect.poll(muted).toBe(true);
   await page.keyboard.press('KeyM');
   await expect.poll(muted).toBe(false);
@@ -147,13 +147,13 @@ test('render budgets and no network requests after load except fonts', async ({ 
   await page.waitForLoadState('networkidle');
   page.on('request', (r) => urls.push(r.url()));
   await page.evaluate(() => {
-    const h = (window as unknown as Hook).__miniPrix;
+    const h = (window as unknown as Hook).__ghostPrix;
     h.startRace();
     h.advance(10);
   });
   await page.waitForTimeout(800);
   const info = await page.evaluate(() => {
-    const i = (window as unknown as Hook).__miniPrix.info.render;
+    const i = (window as unknown as Hook).__ghostPrix.info.render;
     return { calls: i.calls, tris: i.triangles };
   });
   expect(info.calls).toBeLessThan(120);
@@ -165,7 +165,7 @@ test('render budgets and no network requests after load except fonts', async ({ 
 test('item slot shows a spinning roulette then the held item', async ({ page }) => {
   await startRace(page);
   await page.evaluate(() => {
-    const it = (window as unknown as Hook).__miniPrix.race.player.item;
+    const it = (window as unknown as Hook).__ghostPrix.race.player.item;
     it.held = 'none';
     it.roulette = 1.5;
   });
@@ -173,7 +173,7 @@ test('item slot shows a spinning roulette then the held item', async ({ page }) 
   await expect(page.locator('#hud-item')).toHaveAttribute('data-item', 'roulette');
   await expect(page.locator('#hud-item.spin')).toHaveCount(1);
   await page.evaluate(() => {
-    const it = (window as unknown as Hook).__miniPrix.race.player.item;
+    const it = (window as unknown as Hook).__ghostPrix.race.player.item;
     it.roulette = 0;
     it.held = 'shell';
   });

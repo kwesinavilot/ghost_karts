@@ -329,7 +329,7 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // Debug hook for tests
-(window as unknown as { __miniPrix: unknown }).__miniPrix = {
+(window as unknown as { __ghostPrix: unknown }).__ghostPrix = {
   get state() {
     return race.player.state;
   },

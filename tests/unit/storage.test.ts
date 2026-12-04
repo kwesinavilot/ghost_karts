@@ -27,6 +27,16 @@ describe('storage with a throwing backend', () => {
     expect(() => saveBest('sunny', 40)).not.toThrow();
     expect(loadSettings().muted).toBe(false);
   });
+
+  it('migrates old miniprix keys', () => {
+    const m = new Map<string, string>();
+    g.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    m.set('miniprix.best.sunny', '47.5');
+    m.set('miniprix.settings', '{"muted":true}');
+    expect(loadBest('sunny')).toBe(47.5);
+    expect(m.get('ghostprix.best.sunny')).toBe('47.5');
+    expect(loadSettings().muted).toBe(true);
+  });
 });
 
 describe('storage with a working backend', () => {
@@ -38,9 +48,19 @@ describe('storage with a working backend', () => {
     expect(loadBest('sunny')).toBeNull();
     saveSettings({ muted: true });
     expect(loadSettings().muted).toBe(true);
-    m.set('miniprix.best.sunny', 'abc');
-    m.set('miniprix.settings', '{bad');
+    m.set('ghostprix.best.sunny', 'abc');
+    m.set('ghostprix.settings', '{bad');
     expect(loadBest('sunny')).toBeNull();
     expect(loadSettings().muted).toBe(false);
+  });
+
+  it('migrates old miniprix keys', () => {
+    const m = new Map<string, string>();
+    g.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    m.set('miniprix.best.sunny', '47.5');
+    m.set('miniprix.settings', '{"muted":true}');
+    expect(loadBest('sunny')).toBe(47.5);
+    expect(m.get('ghostprix.best.sunny')).toBe('47.5');
+    expect(loadSettings().muted).toBe(true);
   });
 });
