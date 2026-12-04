@@ -1,3 +1,5 @@
+import { createProfile, normalizeProfile, type Profile } from './profile';
+
 // Best lap persistence. Every call is safe when storage is missing or throws.
 const PREFIX = 'ghostprix.best.';
 const OLD_PREFIX = 'miniprix.best.';
@@ -54,5 +56,27 @@ export function saveSettings(s: Settings): void {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   } catch {
     // Ignore storage failures.
+  }
+}
+
+const PROFILE_KEY = 'ghostprix.profile';
+const PROFILE_VERSION = 1;
+
+/** Load the profile. Missing, blocked, corrupt or wrong version data gives a fresh profile. */
+export function loadProfile(): Profile {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as { v?: number; profile?: unknown } | null;
+    if (raw && raw.v === PROFILE_VERSION) return normalizeProfile(raw.profile);
+  } catch {
+    // Fall through to a new profile.
+  }
+  return createProfile();
+}
+
+export function saveProfile(p: Profile): void {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ v: PROFILE_VERSION, profile: p }));
+  } catch {
+    // Storage may be blocked or full. Progress then lasts for the session only.
   }
 }

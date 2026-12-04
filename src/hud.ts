@@ -4,6 +4,10 @@ import type { TrackSamples } from './track/sampling';
 import { TRACKS } from './track/data';
 import { KART_COLORS } from './kart/model';
 import type { Race, RaceKart, RaceSettings } from './race';
+import { KARTS, statLine, type KartDef } from './karts';
+import { CHAPTERS, currentChapter, goalText } from './story';
+import { isUnlocked, type Profile } from './profile';
+import { NAME_MAX } from './constants';
 
 const CSS = `
 #hud .panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(16,24,48,.86);border:2px solid rgba(255,255,255,.35);border-radius:16px;padding:16px 20px;max-width:min(92vw,520px);max-height:92vh;overflow:auto;pointer-events:auto;font-family:'Space Grotesk',system-ui,sans-serif;text-align:center;box-sizing:border-box}
@@ -14,6 +18,18 @@ const CSS = `
 #hud .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #hud button.opt{min-width:64px;min-height:44px;border-radius:10px;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);color:#fff;font:600 15px 'Space Grotesk',system-ui,sans-serif;cursor:pointer;padding:6px 12px}
 #hud button.opt.sel{border-color:#ffd23f;background:rgba(255,210,63,.25)}
+#hud input.name{box-sizing:border-box;width:100%;max-width:260px;min-height:48px;border-radius:10px;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.1);color:#fff;font:600 18px 'Space Grotesk',system-ui,sans-serif;text-align:center;padding:6px 10px}
+#hud button.kart{width:64px;min-width:64px;height:64px;padding:2px;border-radius:12px;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);color:#fff;font:600 11px 'Space Grotesk',system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#hud button.kart i{display:block;width:26px;height:16px;border-radius:5px}
+#hud button.kart.sel{border-color:#ffd23f;background:rgba(255,210,63,.25)}
+#hud button.kart.locked{opacity:.55}
+#hud .info{font-size:13px;min-height:34px;margin:6px 0 0;opacity:.9}
+#hud .story{margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(138,124,255,.18);border:1px solid rgba(138,124,255,.5);font-size:13px;line-height:1.35}
+#hud .story h3{font:16px 'Bungee',system-ui,sans-serif;margin:0 0 4px}
+#hud .story button.opt{min-height:64px;margin-top:6px}
+#hud .notes{font-size:14px;line-height:1.35;margin:8px 0 0}
+#hud .notes p{margin:4px 0}
+#hud .tl .who{font:600 clamp(12px,1.9vw,16px) 'Space Grotesk',system-ui,sans-serif;color:#ffd23f}
 #hud button.go{margin-top:14px;min-height:52px;min-width:160px;border-radius:12px;border:0;background:#ffd23f;color:#101830;font:22px 'Bungee',system-ui,sans-serif;cursor:pointer}
 #hud .sw{width:44px;height:44px;border-radius:50%;padding:0}
 #hud table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px}
@@ -49,6 +65,9 @@ export interface HudCallbacks {
   onStart(): void;
   onResume(): void;
   onMenu(): void;
+  onName(raw: string): void;
+  onKart(id: string): void;
+  onStory(): void;
 }
 
 export function formatTime(t: number): string {
@@ -71,6 +90,7 @@ export class Hud {
   private readonly pauseP = el('div', 'panel');
   private readonly bannerEl = el('div', 'banner');
   private readonly tl = el('div', 'tl');
+  private readonly whoEl = el('div', 'who');
   private readonly rankEl = el('div', 'rank');
   private readonly lapEl = el('div', 'lap');
   private readonly timesEl = el('div', 'times');
@@ -98,6 +118,11 @@ export class Hud {
   private trackBtns: HTMLButtonElement[] = [];
   private colorBtns: HTMLButtonElement[] = [];
   private lapBtns: HTMLButtonElement[] = [];
+  private kartBtns: HTMLButtonElement[] = [];
+  private nameInput = el('input', 'name');
+  private kartInfo = el('p', 'info');
+  private storyBox = el('div', 'story');
+  private readonly kartDefs: readonly KartDef[] = KARTS;
 
   constructor(private readonly cb: HudCallbacks, settings: RaceSettings) {
     const root = document.getElementById('hud') as HTMLElement;
@@ -127,7 +152,8 @@ export class Hud {
     this.speedEl.id = 'hud-speed';
     this.driftBar.id = 'hud-drift';
     this.driftFill.id = 'hud-drift-fill';
-    this.tl.append(this.rankEl, this.lapEl, this.timesEl);
+    this.whoEl.id = 'hud-name';
+    this.tl.append(this.whoEl, this.rankEl, this.lapEl, this.timesEl);
     this.slotCv.width = this.slotCv.height = 64;
     this.slot.append(this.slotCv);
     this.mini.className = 'mini';
@@ -163,7 +189,41 @@ export class Hud {
     title.textContent = 'Ghost Prix';
     logo.append(ghost, title);
     m.append(logo);
-    m.append(el('h2', '', 'Track'));
+    m.append(el('h2', '', 'Your name'));
+    const ni = this.nameInput;
+    ni.id = 'player-name';
+    ni.type = 'text';
+    ni.maxLength = NAME_MAX;
+    ni.autocomplete = 'off';
+    ni.spellcheck = false;
+    ni.setAttribute('aria-label', 'Your name');
+    ni.addEventListener('input', () => this.cb.onName(ni.value));
+    ni.addEventListener('change', () => this.cb.onName(ni.value));
+    ni.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') ni.blur();
+    });
+    m.append(ni, el('h2', '', 'Garage'));
+    const gr = el('div', 'row');
+    gr.id = 'garage';
+    for (const k of this.kartDefs) {
+      const b = el('button', 'kart');
+      b.dataset.kart = k.id;
+      const sw = document.createElement('i');
+      sw.style.background = `#${KART_COLORS[k.colorIndex].toString(16).padStart(6, '0')}`;
+      b.append(sw, el('span', '', k.name));
+      b.addEventListener('click', () => {
+        b.blur();
+        this.cb.onKart(k.id);
+        this.showKartInfo(k);
+      });
+      this.kartBtns.push(b);
+      gr.append(b);
+    }
+    this.kartInfo.id = 'kart-info';
+    this.storyBox.id = 'story-panel';
+    m.append(gr, this.kartInfo, this.storyBox);
+    m.append(el('h2', '', 'Free play track'));
     const tr = el('div', 'row');
     for (const t of TRACKS) {
       const b = el('button', 'opt', t.name);
@@ -213,6 +273,61 @@ export class Hud {
 
   private select(list: HTMLButtonElement[], pred: (b: HTMLButtonElement) => boolean): void {
     for (const b of list) b.classList.toggle('sel', pred(b));
+  }
+
+  private profile: Profile | null = null;
+
+  private showKartInfo(k: KartDef): void {
+    const owned = this.profile ? isUnlocked(this.profile, k.id) : k.id === 'wisp';
+    let text = `${k.name}: ${k.blurb} ${statLine(k)}`;
+    if (!owned) {
+      const ch = CHAPTERS.find((c) => c.reward === k.id);
+      if (ch) text = `${k.name} is locked. Clear story chapter ${ch.id} (${ch.title}) to earn it.`;
+    }
+    this.kartInfo.textContent = text;
+  }
+
+  /** Refresh the name box, garage and story panel from the profile. */
+  syncProfile(p: Profile, typing = false): void {
+    this.profile = p;
+    if (!typing && this.nameInput.value !== p.name) this.nameInput.value = p.name;
+    for (const b of this.kartBtns) {
+      const id = b.dataset.kart ?? '';
+      const owned = isUnlocked(p, id);
+      b.classList.toggle('sel', p.kart === id);
+      b.classList.toggle('locked', !owned);
+      b.setAttribute('aria-disabled', owned ? 'false' : 'true');
+      b.dataset.locked = owned ? '0' : '1';
+      const def = this.kartDefs.find((k) => k.id === id);
+      if (def) b.setAttribute('aria-label', owned ? def.name : `${def.name} (locked)`);
+      const label = b.querySelector('span');
+      if (label && def) label.textContent = owned ? def.name : `Locked`;
+    }
+    const sel = this.kartDefs.find((k) => k.id === p.kart);
+    if (sel) this.showKartInfo(sel);
+    this.buildStory(p);
+  }
+
+  private buildStory(p: Profile): void {
+    const box = this.storyBox;
+    box.replaceChildren();
+    const ch = currentChapter(p.chapter);
+    if (!ch) {
+      box.append(el('h3', '', 'Story complete'), el('div', '', `${p.name}, you won the Ghost Prix. All karts are yours. Free play is open.`));
+      return;
+    }
+    box.append(el('h3', '', `Chapter ${ch.id} of ${CHAPTERS.length}: ${ch.title}`));
+    box.append(el('div', '', ch.intro));
+    box.append(el('div', '', `Goal: ${goalText(ch.goal)}. Reward: ${this.kartDefs.find((k) => k.id === ch.reward)?.name ?? ''} kart.`));
+    const b = el('button', 'opt', 'Play chapter');
+    b.id = 'story-start';
+    b.addEventListener('click', () => this.cb.onStory());
+    box.append(b);
+  }
+
+  /** Name shown in the race HUD. */
+  setPlayerName(name: string): void {
+    this.whoEl.textContent = name;
   }
 
   syncMenu(s: RaceSettings): void {
@@ -422,7 +537,7 @@ export class Hud {
     g.stroke();
   }
 
-  showResults(order: RaceKart[], bestLap: number, record: boolean, totalLaps: number): void {
+  showResults(order: RaceKart[], bestLap: number, record: boolean, totalLaps: number, notes: string[] = []): void {
     const r = this.results;
     r.replaceChildren(el('h1', '', 'Results'));
     const table = el('table');
@@ -433,6 +548,12 @@ export class Hud {
     });
     r.append(table);
     r.append(el('h2', '', `${totalLaps} laps. Best lap ${formatTime(bestLap)}${record ? '  NEW RECORD' : ''}`));
+    if (notes.length) {
+      const n = el('div', 'notes');
+      n.id = 'results-notes';
+      for (const t of notes) n.append(el('p', '', t));
+      r.append(n);
+    }
     const again = el('button', 'go', 'Race again');
     again.id = 'again';
     again.addEventListener('click', () => this.cb.onStart());

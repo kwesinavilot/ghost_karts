@@ -10,6 +10,7 @@ Ghost Prix is a single-player cartoon kart racer for any modern browser, phones 
 - Drifting feels good: slide, charge sparks, release boost.
 - Two tracks: Sunny Circuit and Spooky Hollow.
 - Keyboard on desktop, on-screen buttons on touch.
+- Player name, a garage with a free starter kart (Wisp) and four locked karts, and a 4 chapter ghost story that unlocks them. Saved locally, safe when storage fails.
 
 ## Non-goals
 - No multiplayer, accounts or server.

@@ -2,6 +2,13 @@
 
 A single-player cartoon kart racer for any modern browser, phones included. Race 5 AI karts (Rex, Mina, Bolt, Juno, Pip) over 3 laps on Sunny Circuit or Spooky Hollow. Everything is generated in code: models, textures and sounds.
 
+## Profile, garage and story
+
+- Type your name in the menu (up to 12 letters, digits, spaces, underscores or hyphens). It shows in the race HUD and the results.
+- You start with the Wisp, a balanced kart. Gloam, Lantern, Banshee and Phantom are locked and each gives a small stat boost (at most 6 percent).
+- The story has 4 short chapters set in the Ghost Prix. Reach each chapter goal on its track to unlock the next kart. Free play of both tracks stays open.
+- Name, garage and story progress are saved in the browser (`ghostprix.profile`). If storage is blocked the game still works for the session.
+
 ## Controls
 
 | Action | Keyboard | Touch |
