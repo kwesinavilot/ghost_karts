@@ -1,32 +1,10 @@
-import {
-  AmbientLight,
-  BoxGeometry,
-  CanvasTexture,
-  Color,
-  DirectionalLight,
-  Fog,
-  Mesh,
-  MeshLambertMaterial,
-  PerspectiveCamera,
-  PlaneGeometry,
-  RepeatWrapping,
-  Scene,
-  SRGBColorSpace,
-  WebGLRenderer,
-} from 'three';
-import {
-  ACCEL,
-  BRAKE,
-  COAST_DRAG,
-  MAX_DELTA,
-  PIXEL_RATIO_CAP_DESKTOP,
-  PIXEL_RATIO_CAP_TOUCH,
-  REVERSE_MAX,
-  STEER_SMOOTHING,
-  TOP_SPEED,
-  TURN_RATE,
-  TURN_SPEED_FULL,
-} from './constants';
+import { PerspectiveCamera, SRGBColorSpace, WebGLRenderer } from 'three';
+import { MAX_DELTA, PIXEL_RATIO_CAP_DESKTOP, PIXEL_RATIO_CAP_TOUCH } from './constants';
+import { createKartModel, disposeKartModel, KART_COLORS, type KartModel } from './kart/model';
+import { applyBarrier, createLocator, isOffRoad, locate, resetLocator } from './kart/locate';
+import { createInput, createKartState, step as stepKart } from './kart/physics';
+import { TRACKS, type TrackDef } from './track/data';
+import { buildTrack, type BuiltTrack } from './track/build';
 
 const container = document.getElementById('app') as HTMLDivElement;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -36,42 +14,7 @@ const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-per
 renderer.outputColorSpace = SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
-const scene = new Scene();
-const sky = new Color(0x7ec8ff);
-scene.background = sky;
-scene.fog = new Fog(sky, 80, 420);
-
 const camera = new PerspectiveCamera(62, 1, 0.5, 1000);
-
-scene.add(new AmbientLight(0xffffff, 1.6));
-const sun = new DirectionalLight(0xffffff, 2.2);
-sun.position.set(60, 100, 40);
-scene.add(sun);
-
-// Ground plane with two-tone check texture
-function makeCheckTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  g.fillStyle = '#5fcf5a';
-  g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#4fbf4c';
-  g.fillRect(0, 0, 32, 32);
-  g.fillRect(32, 32, 32, 32);
-  const t = new CanvasTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(200, 200);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
-const ground = new Mesh(new PlaneGeometry(2000, 2000), new MeshLambertMaterial({ map: makeCheckTexture() }));
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
-
-// Placeholder kart
-const cube = new Mesh(new BoxGeometry(2, 1, 3), new MeshLambertMaterial({ color: 0xe8423c }));
-cube.position.y = 0.5;
-scene.add(cube);
 
 // Input (keyboard only for now)
 const keys = new Set<string>();
@@ -79,8 +22,34 @@ addEventListener('keydown', (e) => keys.add(e.code));
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
-// Driving state, mutated in place
-const state = { x: 0, z: 0, h: 0, speed: 0, steer: 0 };
+// Player kart state, mutated in place
+const kart = createKartState();
+const input = createInput();
+const loc = createLocator(0);
+
+let track: BuiltTrack;
+let model: KartModel;
+let time = 0;
+let camHeading = 0;
+
+function loadTrack(def: TrackDef): void {
+  if (track) {
+    track.scene.remove(model.root);
+    disposeKartModel(model);
+    track.dispose();
+  }
+  track = buildTrack(def);
+  model = createKartModel(KART_COLORS[0]);
+  track.scene.add(model.root);
+  const t = track.samples;
+  Object.assign(kart, createKartState());
+  kart.x = t.px[0];
+  kart.z = t.pz[0];
+  kart.h = Math.atan2(t.fx[0], t.fz[0]);
+  camHeading = kart.h;
+  resetLocator(loc, 0);
+  placeCamera(1);
+}
 
 function resize(): void {
   const w = container.clientWidth || innerWidth;
@@ -93,39 +62,53 @@ function resize(): void {
 addEventListener('resize', resize);
 resize();
 
+function placeCamera(k: number): void {
+  const dist = 8.5 + Math.min(1.5, Math.abs(kart.speed) / 20);
+  // Blend heading toward the kart heading, shortest way
+  let d = kart.h - camHeading;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  camHeading += d * k;
+  const tx = kart.x - Math.sin(camHeading) * dist;
+  const tz = kart.z - Math.cos(camHeading) * dist;
+  camera.position.x += (tx - camera.position.x) * k;
+  camera.position.y += (3.6 - camera.position.y) * k;
+  camera.position.z += (tz - camera.position.z) * k;
+  camera.lookAt(kart.x + Math.sin(camHeading) * 5, 1, kart.z + Math.cos(camHeading) * 5);
+}
+
 function step(dt: number): void {
+  time += dt;
   const left = keys.has('ArrowLeft') || keys.has('KeyA');
   const right = keys.has('ArrowRight') || keys.has('KeyD');
-  const gas = keys.has('ArrowUp') || keys.has('KeyW');
-  const brake = keys.has('ArrowDown') || keys.has('KeyS');
-  const target = (left ? 1 : 0) - (right ? 1 : 0);
-  state.steer += (target - state.steer) * Math.min(1, STEER_SMOOTHING * dt);
+  input.steer = (left ? 1 : 0) - (right ? 1 : 0);
+  input.gas = keys.has('ArrowUp') || keys.has('KeyW');
+  input.brake = keys.has('ArrowDown') || keys.has('KeyS');
+  input.drift = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight');
 
-  if (gas) state.speed += ACCEL * (1 - Math.max(0, state.speed) / TOP_SPEED) * dt;
-  else state.speed -= state.speed * COAST_DRAG * dt;
-  if (brake) state.speed -= BRAKE * dt;
-  state.speed = Math.max(-REVERSE_MAX, Math.min(TOP_SPEED, state.speed));
+  stepKart(kart, input, isOffRoad(loc.offset), dt);
+  locate(track.samples, loc, kart.x, kart.z);
+  applyBarrier(track.samples, loc, kart);
 
-  const speedScale = Math.min(1, Math.abs(state.speed) / TURN_SPEED_FULL);
-  state.h += state.steer * TURN_RATE * speedScale * dt;
-  state.x += Math.sin(state.h) * state.speed * dt;
-  state.z += Math.cos(state.h) * state.speed * dt;
+  model.root.position.set(kart.x, 0, kart.z);
+  model.root.rotation.y = kart.h;
+  model.pivot.rotation.y = kart.spinAngle;
+  model.pivot.position.y = kart.hop > 0 ? Math.sin((kart.hop / 0.25) * Math.PI) * 0.5 : 0;
+  model.pivot.rotation.z = kart.drifting ? -kart.driftDir * 0.12 : 0;
+  model.flame.visible = kart.boost > 0;
+  model.flame.scale.z = 0.8 + 0.4 * Math.sin(time * 40);
 
-  cube.position.x = state.x;
-  cube.position.z = state.z;
-  cube.rotation.y = state.h;
-
-  // Chase camera (hard attached for now)
-  camera.position.set(state.x - Math.sin(state.h) * 9, 4, state.z - Math.cos(state.h) * 9);
-  camera.lookAt(state.x + Math.sin(state.h) * 5, 1, state.z + Math.cos(state.h) * 5);
+  placeCamera(Math.min(1, 6 * dt));
+  track.update(time, camera.position.x, camera.position.z);
 }
+
+loadTrack(TRACKS[0]);
 
 let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, MAX_DELTA);
   last = now;
   step(dt);
-  renderer.render(scene, camera);
+  renderer.render(track.scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -133,6 +116,22 @@ requestAnimationFrame(frame);
 // Debug hook for tests
 (window as unknown as { __miniPrix: unknown }).__miniPrix = {
   get state() {
-    return state;
+    return kart;
+  },
+  get locator() {
+    return loc;
+  },
+  get input() {
+    return input;
+  },
+  get trackId() {
+    return track.def.id;
+  },
+  get info() {
+    return renderer.info;
+  },
+  setTrack(id: string) {
+    const d = TRACKS.find((x) => x.id === id);
+    if (d) loadTrack(d);
   },
 };

@@ -47,3 +47,20 @@ export const TRACK_SAMPLES = 480;
 export const MAX_DELTA = 1 / 30;
 export const PIXEL_RATIO_CAP_DESKTOP = 2;
 export const PIXEL_RATIO_CAP_TOUCH = 1.5;
+
+// Physics details not in the handling table
+export const ACCEL_FADE_POWER = 3;
+export const OVERSPEED_DECAY = 2.5;
+export const DRIFT_HOP_TIME = 0.25;
+export const DRIFT_INTO_STEER = 0.3;
+export const WALL_LOSS_MIN_OUTWARD = 2;
+export const SPIN_TURNS = 2;
+export const KART_RADIUS = 1.4;
+
+// Track layout
+export const LOCATE_BEHIND = 10;
+export const LOCATE_AHEAD = 30;
+export const CURB_OUTER = 10.4;
+export const WALL_POST_OFFSET = 16.5;
+/** Scales the turn rate while drifting so the slide stays controllable. */
+export const DRIFT_TURN_SCALE = 0.55;

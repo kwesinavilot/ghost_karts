@@ -20,3 +20,8 @@ These lists are starting shapes and may be adjusted to pass validation.
 
 ## On the track
 Start line is a checker strip at sample 0 with a simple arch. 4 boost pads per track (1.2 s boost, 4.4 trigger radius, 0.5 s cooldown per kart). 5 sets of 3 item boxes (offsets -5, 0, 5), respawn after 4 s. Trees 20 to 60 units from the road and at least 22 units from every sample. No real-time shadows; each kart has a blob under it.
+
+## Final control points (adjusted to pass validation)
+The starting shapes above failed the 35 radius rule (minimum radii were 21 and 15). The adjusted lists live in `src/track/data.ts` and pass with separation of at least 46 and radius of at least 41.
+- Sunny Circuit (length about 1,358): (0,0) (140,-20) (261,19) (331,120) (300,230) (210,279) (125,258) (48,293) (-60,315) (-150,250) (-170,140) (-110,60) (-50,20).
+- Spooky Hollow (length about 1,479): (-3,0) (107,31) (204,-20) (297,15) (300,143) (261,197) (259,310) (188,365) (74,306) (13,242) (-88,242) (-171,203) (-190,100) (-123,35).
