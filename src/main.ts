@@ -8,7 +8,8 @@ import { Hud } from './hud';
 import { createKartModel, disposeKartModel, KART_COLORS, type KartModel } from './kart/model';
 import { createInput } from './kart/physics';
 import { Race, countdownNumber, defaultSettings, type RaceEvent, type RaceKart } from './race';
-import { loadBest, saveBest } from './storage';
+import { GameAudio } from './audio';
+import { loadBest, loadSettings, saveBest, saveSettings } from './storage';
 import { TRACKS, type TrackDef } from './track/data';
 import { buildTrack, type BuiltTrack } from './track/build';
 
@@ -31,10 +32,19 @@ let track: BuiltTrack;
 let race: Race;
 let models: KartModel[] = [];
 let itemView: ItemView | null = null;
-let muted = false;
+const audio = new GameAudio();
+audio.muted = loadSettings().muted;
+let muted = audio.muted;
 let time = 0;
 let lastCount = -1;
-let hudAcc = 0;
+// Low fps fallback state: 0 none, 1 pixel ratio 1, 2 shorter fog, 3 half trees.
+let qualityStep = 0;
+let slowTime = 0;
+let fpsTime = 0;
+let fpsFrames = 0;
+const unlockAudio = (): void => audio.unlock();
+addEventListener('pointerdown', unlockAudio);
+addEventListener('keydown', unlockAudio);
 
 const hud = new Hud(
   {
@@ -64,6 +74,7 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
   const s = k.state;
   switch (e) {
     case 'go':
+      audio.play('go');
       hud.banner('GO!', 0.9);
       break;
     case 'rocket':
@@ -73,13 +84,24 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       hud.banner('STALLED', 1);
       break;
     case 'turbo':
+      if (k.isPlayer) audio.play('turbo');
       hud.banner('MINI-TURBO', 0.8);
       fx.burst(s.x, 0.8, s.z, ...SPARK_COLORS[Math.max(0, s.turboEvent - 1)], 14);
+      break;
+    case 'pad':
+      if (k.isPlayer) audio.play('boost');
+      break;
+    case 'itemget':
+      if (k.isPlayer) audio.play('pickup');
+      break;
+    case 'itemuse':
+      if (k.isPlayer && s.boost > 0) audio.play('boost');
       break;
     case 'newbest':
       hud.banner('NEW BEST LAP', 1.6);
       break;
     case 'lap':
+      if (k.isPlayer) audio.play('lap');
       saveBestLap();
       break;
     case 'finish':
@@ -92,6 +114,7 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       break;
     case 'hit':
       if (k.isPlayer) {
+        audio.play('hit');
         hud.banner('HIT!', 0.9);
         fx.burst(s.x, 1, s.z, 1, 0.8, 0.2, 18);
       }
@@ -103,12 +126,6 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       hud.banner('BACK ON TRACK', 0.8);
       break;
   }
-}
-
-function itemLabel(): string {
-  const it = race.player.item;
-  if (it.roulette > 0) return '?';
-  return it.held === 'none' ? '-' : it.held;
 }
 
 function saveBestLap(): void {
@@ -130,6 +147,8 @@ function loadTrack(def: TrackDef): void {
   race = new Race(track.samples, KART_COLORS[settings.color], def, (Math.random() * 1e9) | 0);
   itemView = new ItemView(race.items, track.scene);
   race.storedBest = loadBest(def.id) ?? Infinity;
+  hud.setTrack(track.samples);
+  applyQuality();
   race.onEvent = onRaceEvent;
   models = race.karts.map((k) => {
     const m = createKartModel(k.color);
@@ -171,10 +190,34 @@ function goMenu(): void {
   fx.clear();
 }
 
+function applyQuality(): void {
+  track.setQuality(qualityStep >= 3 ? 0.5 : 1, qualityStep >= 2 ? 0.7 : 1);
+}
+
+/** Steps down one fallback level when the average fps stays under 30 for 2 s. Never steps back up. */
+function watchFps(dtReal: number): void {
+  if (race.phase !== 'race' || race.paused || qualityStep >= 3) {
+    fpsTime = fpsFrames = 0;
+    return;
+  }
+  fpsTime += dtReal;
+  fpsFrames++;
+  if (fpsTime < 1) return;
+  const fps = fpsFrames / fpsTime;
+  fpsTime = fpsFrames = 0;
+  slowTime = fps < 30 ? slowTime + 1 : 0;
+  if (slowTime >= 2 && !/[?&]noadapt=1/.test(location.search)) {
+    slowTime = 0;
+    qualityStep++;
+    if (qualityStep === 1) resize();
+    applyQuality();
+  }
+}
+
 function resize(): void {
   const w = container.clientWidth || innerWidth;
   const h = container.clientHeight || innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, pixelRatioCap));
+  renderer.setPixelRatio(qualityStep >= 1 ? 1 : Math.min(devicePixelRatio || 1, pixelRatioCap));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -228,7 +271,11 @@ function advance(dt: number): void {
   if (controls.takePause() && race.canPause()) {
     race.togglePause();
   }
-  if (controls.takeMute()) muted = !muted;
+  if (controls.takeMute()) {
+    muted = !muted;
+    audio.setMuted(muted);
+    saveSettings({ muted });
+  }
   const itemPressed = controls.takeItem();
   controls.read(playerIn);
   race.update(dt, playerIn, controls.resetHeld, itemPressed);
@@ -253,15 +300,13 @@ function tick(dt: number): void {
     const n = countdownNumber(race.countdown);
     if (n !== lastCount) {
       lastCount = n;
+      if (n > 0) audio.play('beep');
       hud.banner(String(n), 1.05);
     }
   }
   if (race.phase === 'race' && race.wrongWay) hud.banner('WRONG WAY', 0.3);
-  hudAcc += dt;
-  if (hudAcc >= 0.1 && race.phase !== 'menu') {
-    hudAcc = 0;
-    hud.setRace(race.player.rank, race.karts.length, race.playerLap, race.totalLaps, race.playerLapTime, Math.min(race.player.bestLap, race.storedBest), itemLabel());
-  }
+  if (race.phase !== 'menu') hud.update(race, Math.min(race.player.bestLap, race.storedBest));
+  audio.engine(s.speed, race.phase === 'race' || race.phase === 'finish', s.boost > 0 && !race.paused && !muted);
   itemView?.update(time);
   track.update(time, camera.position.x, camera.position.z);
 }
@@ -270,8 +315,10 @@ loadTrack(TRACKS.find((t) => t.id === settings.track) ?? TRACKS[0]);
 
 let last = performance.now();
 function frame(now: number): void {
-  const dt = Math.min((now - last) / 1000, MAX_DELTA);
+  const dtReal = (now - last) / 1000;
+  const dt = Math.min(dtReal, MAX_DELTA);
   last = now;
+  watchFps(dtReal);
   tick(dt);
   renderer.render(track.scene, camera);
   requestAnimationFrame(frame);
@@ -303,6 +350,12 @@ requestAnimationFrame(frame);
   },
   get muted() {
     return muted;
+  },
+  get audioStarted() {
+    return audio.started;
+  },
+  get quality() {
+    return qualityStep;
   },
   get camera() {
     return camera;

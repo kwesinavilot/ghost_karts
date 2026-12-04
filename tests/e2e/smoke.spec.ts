@@ -21,7 +21,7 @@ test('loads both tracks without console errors and the kart can be driven', asyn
     if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|ERR_|Failed to load resource/.test(m.text())) errors.push(m.text());
   });
   await page.goto('/');
-  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('#app canvas')).toBeVisible();
   for (const id of ['sunny', 'spooky']) {
     await page.evaluate((i) => {
       const h = (window as unknown as Hook).__miniPrix;

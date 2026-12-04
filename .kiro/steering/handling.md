@@ -31,3 +31,6 @@ World is flat. Kart has position (x,z), heading h, velocity vector. Forward = (s
 
 ## Hits
 Spin-out lasts 0.9 to 1.1 s: controls off, speed drops to 35%, kart spins twice, then 1.4 s protection. Kart-to-kart contact pushes both apart and costs each 5% speed.
+
+## Deviation: AI skill range
+AI driver skill is narrowed to 0.92 to 0.96 (Rex 0.95, Mina 0.94, Bolt 0.96, Juno 0.93, Pip 0.92) instead of 0.90 to 0.97. The wider spread left the Spooky pack more than 8 s behind the leader in 6 of 10 runs, which broke FR-10.

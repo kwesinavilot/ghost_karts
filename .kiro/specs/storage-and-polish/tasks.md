@@ -1,6 +1,6 @@
 # Storage and polish: tasks
 
-- [ ] Storage wrapper
-- [ ] Best lap persistence
-- [ ] Budget check
-- [ ] Optional third track and ghost
+- [x] Storage wrapper
+- [x] Best lap persistence
+- [x] Budget check
+- [ ] Optional third track and ghost (FR-24, deferred: a Could item, not needed for launch)

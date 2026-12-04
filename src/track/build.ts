@@ -49,6 +49,8 @@ export interface BuiltTrack {
   boxVisible: Uint8Array;
   /** Call every frame with the camera position. */
   update(time: number, camX: number, camZ: number): void;
+  /** Low-fps fallbacks: fraction of trees drawn (0 to 1) and a fog distance scale. */
+  setQuality(treeFraction: number, fogScale: number): void;
   dispose(): void;
 }
 
@@ -404,6 +406,14 @@ export function buildTrack(def: TrackDef): BuiltTrack {
     itemMesh.instanceMatrix.needsUpdate = true;
   }
 
+  const fogFar0 = th.fogFar;
+  function setQuality(treeFraction: number, fogScale: number): void {
+    const n = Math.max(0, Math.floor(trees.length * treeFraction));
+    trunks.count = n;
+    crowns.count = n;
+    if (scene.fog instanceof Fog) scene.fog.far = fogFar0 * fogScale;
+  }
+
   function dispose(): void {
     scene.traverse((o) => {
       const m = o as Mesh;
@@ -424,5 +434,5 @@ export function buildTrack(def: TrackDef): BuiltTrack {
     pumpkins?.dispose();
   }
 
-  return { def, samples: t, scene, pads, itemBoxes, itemMesh, boxVisible, update, dispose };
+  return { def, samples: t, scene, pads, itemBoxes, itemMesh, boxVisible, update, setQuality, dispose };
 }

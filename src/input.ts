@@ -107,15 +107,19 @@ export class Controls {
       el.style.width = el.style.height = `${b.size}px`;
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        el.setPointerCapture(e.pointerId);
         if (!this.touch[b.action]) this.press(b.action);
         this.touch[b.action] = true;
         el.classList.add('on');
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch {
+          // Capture can fail for synthetic or already ended pointers. The button still works.
+        }
       });
       const up = (e: PointerEvent): void => {
         this.touch[b.action] = false;
         el.classList.remove('on');
-        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
       };
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);

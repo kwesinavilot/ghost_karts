@@ -1,7 +1,7 @@
 # HUD and audio: tasks
 
-- [ ] HUD elements
-- [ ] Minimap
-- [ ] Banners
-- [ ] Synth audio and mute
-- [ ] Browser tests at both sizes
+- [x] HUD elements
+- [x] Minimap
+- [x] Banners
+- [x] Synth audio and mute
+- [x] Browser tests at both sizes
