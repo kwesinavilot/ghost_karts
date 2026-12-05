@@ -4,6 +4,7 @@ import { CameraRig } from './camera';
 import { Controls } from './input';
 import { Fx, SPARK_COLORS } from './fx';
 import { ItemView } from './items-view';
+import { HazardView } from './hazards-view';
 import { Hud } from './hud';
 import { createKartModel, disposeKartModel, KART_COLORS, type KartModel } from './kart/model';
 import { createInput } from './kart/physics';
@@ -11,8 +12,9 @@ import { Race, countdownNumber, defaultSettings, type RaceEvent, type RaceKart }
 import { GameAudio } from './audio';
 import { loadBest, loadProfile, loadSettings, saveBest, saveProfile, saveSettings } from './storage';
 import { kartById } from './karts';
-import { recordRace, sanitizeName, selectKart } from './profile';
-import { currentChapter, goalText } from './story';
+import { arcProgress, recordRace, sanitizeName, selectKart } from './profile';
+import { currentChapter, goalText, type Arc } from './story';
+import { arcOf, type Mode } from './modes';
 import { DEFAULT_KART_STATS } from './constants';
 import { TRACKS, type TrackDef } from './track/data';
 import { buildTrack, type BuiltTrack } from './track/build';
@@ -33,13 +35,18 @@ const playerIn = createInput();
 const settings = defaultSettings();
 const profile = loadProfile();
 settings.color = profile.color;
-/** True while the current race was started from the story panel. */
-let storyRace = false;
+const saved = loadSettings();
+settings.hazards = saved.hazards;
+/** Arc of the current race, or null for free play. */
+let raceArc: Arc | null = null;
+/** Mode view open in the menu, or null for the picker. */
+let mode: Mode | null = null;
 
 let track: BuiltTrack;
 let race: Race;
 let models: KartModel[] = [];
 let itemView: ItemView | null = null;
+let hazardView: HazardView | null = null;
 const audio = new GameAudio();
 audio.muted = loadSettings().muted;
 let muted = audio.muted;
@@ -62,11 +69,29 @@ const hud = new Hud(
       if (d) loadTrack(d);
     },
     onName(raw) {
-      profile.name = sanitizeName(raw);
+      const name = sanitizeName(raw);
+      if (name === profile.name) {
+        hud.syncProfile(profile);
+        return;
+      }
+      profile.name = name;
       saveProfile(profile);
       race.player.name = profile.name;
       hud.setPlayerName(profile.name);
-      hud.syncProfile(profile, true);
+      hud.syncProfile(profile);
+    },
+    onMode(m) {
+      mode = m;
+      if (m) {
+        saved.mode = m;
+        saveSettings({ mode: m });
+      }
+      hud.setLastMode(saved.mode);
+    },
+    onHazards(on) {
+      settings.hazards = on;
+      saveSettings({ hazards: on });
+      hud.syncMenu(settings);
     },
     onKart(id) {
       if (!selectKart(profile, id)) return;
@@ -76,16 +101,7 @@ const hud = new Hud(
       hud.syncMenu(settings);
       hud.syncProfile(profile, true);
     },
-    onStory() {
-      const ch = currentChapter(profile.chapter);
-      if (!ch) return;
-      settings.laps = ch.laps;
-      if (settings.track !== ch.track) {
-        const d = TRACKS.find((x) => x.id === ch.track);
-        if (d) loadTrack(d);
-      }
-      startRace(true);
-    },
+    onStory: (arc) => startArc(arc),
     onColor(i) {
       settings.color = i;
       profile.color = i;
@@ -96,7 +112,11 @@ const hud = new Hud(
     onLaps(n) {
       settings.laps = n;
     },
-    onStart: () => startRace(false),
+    onStart() {
+      const arc = mode ? arcOf(mode) : null;
+      if (arc && currentChapter(arcProgress(profile, arc), arc)) startArc(arc);
+      else startRace(null);
+    },
     onResume() {
       race.setPaused(false);
     },
@@ -170,19 +190,20 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
 function finishRaceNotes(): string[] {
   const notes: string[] = [];
   const p = race.player;
-  const chapter = storyRace ? currentChapter(profile.chapter) : null;
-  const out = recordRace(profile, track.def.id as 'sunny' | 'spooky', p.rank, p.finished, storyRace && !!chapter);
+  const chapter = raceArc ? currentChapter(arcProgress(profile, raceArc), raceArc) : null;
+  const out = recordRace(profile, track.def.id, p.rank, p.finished, chapter ? raceArc : null);
   saveProfile(profile);
   notes.push(`${profile.name}: +${out.points} points, ${profile.points} total.`);
   if (chapter) {
     if (out.chapterCleared) {
       notes.push(`Chapter ${chapter.id} cleared. ${chapter.win}`);
       if (out.unlockedKart) notes.push(`Kart unlocked: ${kartById(out.unlockedKart)?.name ?? out.unlockedKart}!`);
+      if (out.badge) notes.push(`Badge earned: ${out.badge}!`);
     } else {
       notes.push(`${goalText(chapter.goal)} to clear chapter ${chapter.id}. ${chapter.lose}`);
     }
   }
-  storyRace = false;
+  raceArc = null;
   hud.syncProfile(profile);
   return notes;
 }
@@ -208,12 +229,20 @@ function loadTrack(def: TrackDef): void {
     }
     track.scene.remove(fx.points);
     itemView?.dispose();
+    hazardView?.dispose();
+    hazardView = null;
     track.dispose();
   }
   track = buildTrack(def);
   settings.track = def.id;
   race = new Race(track.samples, KART_COLORS[settings.color], def, (Math.random() * 1e9) | 0);
   itemView = new ItemView(race.items, track.scene);
+  if (race.hazards) hazardView = new HazardView(race.hazards, track.scene);
+  race.onHazard = (e, x, z) => {
+    if (e === 'smash') fx.burst(x, 1, z, 1, 0.55, 0.1, 10);
+    const p = race.player.state;
+    if ((e === 'throw' || e === 'pumpkin') && Math.hypot(p.x - x, p.z - z) < 90) audio.play('spook');
+  };
   race.storedBest = loadBest(def.id) ?? Infinity;
   hud.setTrack(track.samples);
   applyQuality();
@@ -238,9 +267,21 @@ function loadTrack(def: TrackDef): void {
   controls.setTouchVisible(false);
 }
 
-function startRace(story = false): void {
-  storyRace = story;
-  race.begin(settings.laps);
+/** Start the current chapter of an arc. Laps come from the chapter and never touch the free play setting. */
+function startArc(arc: Arc): boolean {
+  const ch = currentChapter(arcProgress(profile, arc), arc);
+  if (!ch) return false;
+  if (settings.track !== ch.track) {
+    const d = TRACKS.find((x) => x.id === ch.track);
+    if (d) loadTrack(d);
+  }
+  startRace(arc, ch.laps);
+  return true;
+}
+
+function startRace(arc: Arc | null = null, laps = settings.laps): void {
+  raceArc = arc;
+  race.begin(laps, track.def.spooky && (arc !== null || settings.hazards));
   hud.showMenu(false);
   hud.hideResults();
   hud.setPaused(false);
@@ -379,10 +420,12 @@ function tick(dt: number): void {
   if (race.phase !== 'menu') hud.update(race, Math.min(race.player.bestLap, race.storedBest));
   audio.engine(s.speed, race.phase === 'race' || race.phase === 'finish', s.boost > 0 && !race.paused && !muted);
   itemView?.update(time);
+  hazardView?.update(time);
   track.update(time, camera.position.x, camera.position.z);
 }
 
 loadTrack(TRACKS.find((t) => t.id === settings.track) ?? TRACKS[0]);
+hud.setLastMode(saved.mode);
 
 let last = performance.now();
 function frame(now: number): void {
@@ -438,20 +481,17 @@ requestAnimationFrame(frame);
   startRace(opts?: { laps?: number; auto?: boolean }) {
     if (opts?.laps) settings.laps = opts.laps;
     if (opts?.auto !== undefined) race.playerAuto = opts.auto;
-    startRace(false);
+    startRace(null);
   },
   get profile() {
     return profile;
   },
-  /** Start the current story chapter (same as the menu button). */
-  startStory() {
-    const ch = currentChapter(profile.chapter);
-    if (!ch) return false;
-    settings.laps = ch.laps;
-    const d = TRACKS.find((x) => x.id === ch.track);
-    if (d && settings.track !== ch.track) loadTrack(d);
-    startRace(true);
-    return true;
+  /** Start the current chapter of an arc (same as the menu button). */
+  startStory(arc: Arc = 'story') {
+    return startArc(arc);
+  },
+  get settings() {
+    return settings;
   },
   /** Use the player's held item (same as the item key). */
   useItem() {

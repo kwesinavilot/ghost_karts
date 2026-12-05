@@ -5,8 +5,9 @@ import { TRACKS } from './track/data';
 import { KART_COLORS } from './kart/model';
 import type { Race, RaceKart, RaceSettings } from './race';
 import { KARTS, statLine, type KartDef } from './karts';
-import { CHAPTERS, currentChapter, goalText } from './story';
-import { isUnlocked, type Profile } from './profile';
+import { CHAPTERS, chaptersFor, currentChapter, goalText, type Arc } from './story';
+import { arcProgress, isUnlocked, type Profile } from './profile';
+import { arcOf, MODES, type Mode } from './modes';
 import { NAME_MAX } from './constants';
 
 const CSS = `
@@ -23,6 +24,12 @@ const CSS = `
 #hud button.kart i{display:block;width:26px;height:16px;border-radius:5px}
 #hud button.kart.sel{border-color:#ffd23f;background:rgba(255,210,63,.25)}
 #hud button.kart.locked{opacity:.55}
+#hud .modes{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+#hud button.mode{width:100%;min-height:72px;border-radius:14px;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.1);color:#fff;font:20px 'Bungee',system-ui,sans-serif;cursor:pointer;padding:8px 12px}
+#hud button.mode small{display:block;font:600 12px 'Space Grotesk',system-ui,sans-serif;opacity:.8;margin-top:2px}
+#hud button.mode.last{border-color:#ffd23f}
+#hud button.back{display:block;min-width:64px;min-height:48px;margin:0 0 6px;border-radius:10px;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);color:#fff;font:600 15px 'Space Grotesk',system-ui,sans-serif;cursor:pointer;padding:6px 12px}
+#hud .tag{font:600 10px 'Space Grotesk',system-ui,sans-serif;margin-left:6px;padding:1px 6px;border-radius:8px;background:#7a4cff;color:#fff;vertical-align:middle}
 #hud .info{font-size:13px;min-height:34px;margin:6px 0 0;opacity:.9}
 #hud .story{margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(138,124,255,.18);border:1px solid rgba(138,124,255,.5);font-size:13px;line-height:1.35}
 #hud .story h3{font:16px 'Bungee',system-ui,sans-serif;margin:0 0 4px}
@@ -67,8 +74,16 @@ export interface HudCallbacks {
   onMenu(): void;
   onName(raw: string): void;
   onKart(id: string): void;
-  onStory(): void;
+  onStory(arc: Arc): void;
+  onMode(mode: Mode | null): void;
+  onHazards(on: boolean): void;
 }
+
+const MODE_LABEL: Record<Mode, [string, string]> = {
+  story: ['Story Arc', 'Earn new karts chapter by chapter'],
+  free: ['Free Play', 'Pick any track, colour and laps'],
+  spooky: ['Spooky Story', 'Night tracks, ghosts and pumpkins'],
+};
 
 export function formatTime(t: number): string {
   if (!Number.isFinite(t)) return '--:--.--';
@@ -122,6 +137,15 @@ export class Hud {
   private nameInput = el('input', 'name');
   private kartInfo = el('p', 'info');
   private storyBox = el('div', 'story');
+  private readonly pickerBox = el('div', 'modes');
+  private readonly backBtn = el('button', 'back', 'Back');
+  private readonly nameBox = el('div');
+  private readonly garageBox = el('div');
+  private readonly freeBox = el('div');
+  private modeBtns: HTMLButtonElement[] = [];
+  private hazardBtn = el('button', 'opt', 'Hazards: on');
+  private hazards = true;
+  private mode: Mode | null = null;
   private readonly kartDefs: readonly KartDef[] = KARTS;
 
   constructor(private readonly cb: HudCallbacks, settings: RaceSettings) {
@@ -189,7 +213,23 @@ export class Hud {
     title.textContent = 'Ghost Prix';
     logo.append(ghost, title);
     m.append(logo);
-    m.append(el('h2', '', 'Your name'));
+    this.pickerBox.id = 'mode-picker';
+    for (const md of MODES) {
+      const b = el('button', 'mode');
+      b.id = `mode-${md}`;
+      b.dataset.mode = md;
+      b.append(document.createTextNode(MODE_LABEL[md][0]), el('small', '', MODE_LABEL[md][1]));
+      b.addEventListener('click', () => this.setMode(md));
+      this.modeBtns.push(b);
+      this.pickerBox.append(b);
+    }
+    this.backBtn.id = 'menu-back';
+    this.backBtn.addEventListener('click', () => this.setMode(null));
+    this.nameBox.id = 'name-box';
+    this.garageBox.id = 'garage-box';
+    this.freeBox.id = 'free-box';
+    this.storyBox.id = 'story-panel';
+    this.nameBox.append(el('h2', '', 'Your name'));
     const ni = this.nameInput;
     ni.id = 'player-name';
     ni.type = 'text';
@@ -197,13 +237,15 @@ export class Hud {
     ni.autocomplete = 'off';
     ni.spellcheck = false;
     ni.setAttribute('aria-label', 'Your name');
-    ni.addEventListener('input', () => this.cb.onName(ni.value));
+    // Save on change or blur, not on every keystroke.
+    ni.addEventListener('blur', () => this.cb.onName(ni.value));
     ni.addEventListener('change', () => this.cb.onName(ni.value));
     ni.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') ni.blur();
     });
-    m.append(ni, el('h2', '', 'Garage'));
+    this.nameBox.append(ni);
+    this.garageBox.append(el('h2', '', 'Garage'));
     const gr = el('div', 'row');
     gr.id = 'garage';
     for (const k of this.kartDefs) {
@@ -221,12 +263,13 @@ export class Hud {
       gr.append(b);
     }
     this.kartInfo.id = 'kart-info';
-    this.storyBox.id = 'story-panel';
-    m.append(gr, this.kartInfo, this.storyBox);
-    m.append(el('h2', '', 'Free play track'));
+    this.garageBox.append(gr, this.kartInfo);
+    const f = this.freeBox;
+    f.append(el('h2', '', 'Track'));
     const tr = el('div', 'row');
     for (const t of TRACKS) {
       const b = el('button', 'opt', t.name);
+      if (t.spooky) b.append(el('span', 'tag', 'Spooky'));
       b.dataset.track = t.id;
       b.addEventListener('click', () => {
         b.blur();
@@ -236,7 +279,7 @@ export class Hud {
       this.trackBtns.push(b);
       tr.append(b);
     }
-    m.append(tr, el('h2', '', 'Kart colour'));
+    f.append(tr, el('h2', '', 'Kart colour'));
     const cr = el('div', 'row');
     KART_COLORS.forEach((c, i) => {
       const b = el('button', 'opt sw');
@@ -251,7 +294,7 @@ export class Hud {
       this.colorBtns.push(b);
       cr.append(b);
     });
-    m.append(cr, el('h2', '', 'Laps'));
+    f.append(cr, el('h2', '', 'Laps'));
     const lr = el('div', 'row');
     for (const n of LAP_OPTIONS) {
       const b = el('button', 'opt', String(n));
@@ -267,7 +310,14 @@ export class Hud {
     const go = el('button', 'go', 'Race');
     go.id = 'start';
     go.addEventListener('click', () => this.cb.onStart());
-    m.append(lr, go);
+    this.hazardBtn.id = 'hazards-toggle';
+    this.hazardBtn.addEventListener('click', () => {
+      this.hazardBtn.blur();
+      this.cb.onHazards(!this.hazards);
+    });
+    f.append(lr, el('h2', '', 'Spooky track hazards'), this.hazardBtn, el('div'), go);
+    m.append(this.pickerBox, this.backBtn, this.nameBox, this.garageBox, this.storyBox, this.freeBox);
+    this.applyMode();
     this.syncMenu(s);
   }
 
@@ -311,18 +361,68 @@ export class Hud {
   private buildStory(p: Profile): void {
     const box = this.storyBox;
     box.replaceChildren();
-    const ch = currentChapter(p.chapter);
+    const arc = this.mode ? arcOf(this.mode) : null;
+    if (!arc) return;
+    box.dataset.arc = arc;
+    const done = arcProgress(p, arc);
+    const list = chaptersFor(arc);
+    const ch = currentChapter(done, arc);
     if (!ch) {
-      box.append(el('h3', '', 'Story complete'), el('div', '', `${p.name}, you won the Ghost Prix. All karts are yours. Free play is open.`));
+      const msg =
+        arc === 'story'
+          ? `${p.name}, you won the Ghost Prix. All karts are yours. Free play is open.`
+          : `${p.name}, you cleared every spooky chapter and hold all ${list.length} badges: ${list.map((c) => c.badge).join(', ')}.`;
+      box.append(el('h3', '', arc === 'story' ? 'Story complete' : 'Spooky story complete'), el('div', '', msg));
       return;
     }
-    box.append(el('h3', '', `Chapter ${ch.id} of ${CHAPTERS.length}: ${ch.title}`));
+    box.append(el('h3', '', `Chapter ${ch.id} of ${list.length}: ${ch.title}`));
     box.append(el('div', '', ch.intro));
-    box.append(el('div', '', `Goal: ${goalText(ch.goal)}. Reward: ${this.kartDefs.find((k) => k.id === ch.reward)?.name ?? ''} kart.`));
+    const prize = ch.reward ? `${this.kartDefs.find((k) => k.id === ch.reward)?.name ?? ''} kart` : `${ch.badge} badge`;
+    box.append(el('div', '', `Goal: ${goalText(ch.goal)}. Reward: ${prize}.`));
+    if (arc === 'spooky') {
+      const t = TRACKS.find((x) => x.id === ch.track);
+      box.append(el('div', '', `Track: ${t?.name ?? ch.track}. Badges earned: ${done}.`));
+    }
     const b = el('button', 'opt', 'Play chapter');
     b.id = 'story-start';
-    b.addEventListener('click', () => this.cb.onStory());
+    b.addEventListener('click', () => this.cb.onStory(arc));
     box.append(b);
+  }
+
+  /** Show the picker (null) or the view for one mode. */
+  setMode(m: Mode | null): void {
+    this.mode = m;
+    this.cb.onMode(m);
+    this.applyMode();
+  }
+
+  /** Mark the mode used last, without opening it. */
+  setLastMode(m: Mode | null): void {
+    for (const b of this.modeBtns) b.classList.toggle('last', b.dataset.mode === m);
+  }
+
+  private applyMode(): void {
+    const m = this.mode;
+    const arc = m ? arcOf(m) : null;
+    const d = (e: HTMLElement, on: boolean): void => {
+      e.style.display = on ? '' : 'none';
+    };
+    d(this.pickerBox, m === null);
+    d(this.backBtn, m !== null);
+    d(this.nameBox, arc !== null);
+    d(this.garageBox, arc !== null);
+    d(this.storyBox, arc !== null);
+    d(this.freeBox, m === 'free');
+    this.menu.dataset.mode = m ?? 'picker';
+    if (this.profile) this.buildStory(this.profile);
+  }
+
+  /** Update the hazards toggle label. */
+  setHazards(on: boolean): void {
+    this.hazards = on;
+    this.hazardBtn.textContent = `Hazards: ${on ? 'on' : 'off'}`;
+    this.hazardBtn.classList.toggle('sel', on);
+    this.hazardBtn.setAttribute('aria-pressed', String(on));
   }
 
   /** Name shown in the race HUD. */
@@ -334,6 +434,10 @@ export class Hud {
     this.select(this.trackBtns, (b) => b.dataset.track === s.track);
     this.select(this.colorBtns, (b) => b.dataset.color === String(s.color));
     this.select(this.lapBtns, (b) => b.dataset.laps === String(s.laps));
+    this.setHazards(s.hazards);
+    const spooky = TRACKS.find((t) => t.id === s.track)?.spooky ?? false;
+    this.hazardBtn.disabled = !spooky;
+    this.hazardBtn.style.opacity = spooky ? '' : '0.5';
   }
 
   showMenu(v: boolean): void {

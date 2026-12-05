@@ -1,3 +1,4 @@
+import { isMode, type Mode } from './modes';
 import { createProfile, normalizeProfile, type Profile } from './profile';
 
 // Best lap persistence. Every call is safe when storage is missing or throws.
@@ -35,25 +36,32 @@ export function saveBest(trackId: string, seconds: number): void {
 
 export interface Settings {
   muted: boolean;
+  /** Last mode picked on the start screen, or null. */
+  mode: Mode | null;
+  /** Hazards toggle for free play on spooky tracks. */
+  hazards: boolean;
 }
 
 const SETTINGS_KEY = 'ghostprix.settings';
 const OLD_SETTINGS_KEY = 'miniprix.settings';
 
 export function loadSettings(): Settings {
-  const out: Settings = { muted: false };
+  const out: Settings = { muted: false, mode: null, hazards: true };
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem(OLD_SETTINGS_KEY) ?? '{}') as Partial<Settings> | null;
     if (raw && typeof raw.muted === 'boolean') out.muted = raw.muted;
+    if (raw && isMode(raw.mode)) out.mode = raw.mode;
+    if (raw && typeof raw.hazards === 'boolean') out.hazards = raw.hazards;
   } catch {
     // Missing, blocked or corrupt storage falls back to defaults.
   }
   return out;
 }
 
-export function saveSettings(s: Settings): void {
+/** Save some settings, keeping the others as stored. */
+export function saveSettings(s: Partial<Settings>): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...loadSettings(), ...s }));
   } catch {
     // Ignore storage failures.
   }

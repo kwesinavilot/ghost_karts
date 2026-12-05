@@ -4,10 +4,10 @@ import { RUBBER_SKILL_CAP, TOP_SPEED } from '../../src/constants';
 import { createLocator, locate } from '../../src/kart/locate';
 import { createInput, createKartState } from '../../src/kart/physics';
 import { Race } from '../../src/race';
-import { TRACKS } from '../../src/track/data';
+import { TRACKS, type TrackId } from '../../src/track/data';
 import { sampleTrack } from '../../src/track/sampling';
 
-function runRace(id: 'sunny' | 'spooky', laps: number, seed: number, maxTime = 400) {
+function runRace(id: TrackId, laps: number, seed: number, maxTime = 400) {
   const def = TRACKS.find((t) => t.id === id)!;
   const samples = sampleTrack(def.points);
   const race = new Race(samples, 0xffffff, def, seed);
@@ -39,7 +39,7 @@ describe('AI drivers', () => {
     }
   });
 
-  for (const id of ['sunny', 'spooky'] as const) {
+  for (const id of TRACKS.map((t) => t.id)) {
     it(`finishes a lap on ${id} within 130% of the target lap time, no resets (10 runs)`, () => {
       for (let seed = 1; seed <= 10; seed++) {
         const { race, def } = runRace(id, 1, seed);
@@ -53,8 +53,23 @@ describe('AI drivers', () => {
     });
   }
 
+  it('lap times sit inside each track lapTarget (median of the AI field, 3 seeds)', () => {
+    for (const def of TRACKS) {
+      const med: number[] = [];
+      for (let seed = 1; seed <= 3; seed++) {
+        const { race } = runRace(def.id, 2, seed);
+        const times = race.karts.map((k) => k.finishTime / 2).sort((a, b) => a - b);
+        med.push(times[Math.floor(times.length / 2)]);
+      }
+      const m = med.reduce((a, b) => a + b, 0) / med.length;
+      console.log(def.id, 'avg lap', m.toFixed(1));
+      expect(m, def.id).toBeGreaterThanOrEqual(def.lapTarget[0]);
+      expect(m, def.id).toBeLessThanOrEqual(def.lapTarget[1]);
+    }
+  }, 60000);
+
   it('keeps the pack within 8 s of the leader in at least 9 of 10 runs (3 laps)', () => {
-    for (const id of ['sunny', 'spooky'] as const) {
+    for (const id of TRACKS.map((t) => t.id)) {
       let ok = 0;
       for (let seed = 1; seed <= 10; seed++) {
         const { race } = runRace(id, 3, seed);
@@ -64,7 +79,7 @@ describe('AI drivers', () => {
       }
       expect(ok, id).toBeGreaterThanOrEqual(9);
     }
-  });
+  }, 120000);
 
   it('shifts lane away from a kart just ahead', () => {
     const def = TRACKS[0];

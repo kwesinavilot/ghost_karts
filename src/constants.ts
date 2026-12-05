@@ -184,3 +184,48 @@ export const NAME_MAX = 12;
 export const NAME_DEFAULT = 'Racer';
 /** Points for finishing 1st to 6th. */
 export const RACE_POINTS = [10, 7, 5, 3, 2, 1] as const;
+
+// Hazards (ghosts that throw, pumpkins that fly into the road). Spooky tracks only.
+/** No hazard acts before this many race seconds. */
+export const HAZARD_START_DELAY = 15;
+/** No hazard spawns or lands within this many samples of the start line. */
+export const HAZARD_START_CLEAR_SAMPLES = 30;
+/** At most one pumpkin and one projectile active within this many samples of each other. */
+export const HAZARD_NEAR_SAMPLES = 40;
+export const HAZARD_GHOST_COUNT = 4;
+export const HAZARD_GHOST_ORBIT_RADIUS = 6;
+/** Radians per second. */
+export const HAZARD_GHOST_ORBIT_SPEED = 1.3;
+/** Orbit centre distance from the road centreline (just outside the curb, inside the wall line). */
+export const HAZARD_GHOST_SIDE = 14;
+export const HAZARD_GHOST_HEIGHT = 3.5;
+export const HAZARD_GHOST_THROW_MIN = 6;
+export const HAZARD_GHOST_THROW_MAX = 10;
+/** A ghost only throws at karts within this distance ahead of it. */
+export const HAZARD_GHOST_RANGE = 70;
+export const HAZARD_PROJECTILE_MAX = 4;
+export const HAZARD_PROJECTILE_SPEED = 34;
+export const HAZARD_PROJECTILE_LIFE = 2.6;
+export const HAZARD_PROJECTILE_RADIUS = 2.2;
+export const HAZARD_PUMPKIN_MAX = 3;
+export const HAZARD_PUMPKIN_SITES = 10;
+export const HAZARD_PUMPKIN_RADIUS = 2.4;
+/** Distance beside the centreline where a pumpkin launches. */
+export const HAZARD_PUMPKIN_LAUNCH_SIDE = 15;
+/** Furthest lateral landing offset from the centreline. */
+export const HAZARD_PUMPKIN_LAND_MAX = 6;
+export const HAZARD_PUMPKIN_FLIGHT = 1.4;
+export const HAZARD_PUMPKIN_ARC = 7;
+/** Seconds a pumpkin lies on the road before it rolls away and vanishes. */
+export const HAZARD_PUMPKIN_LIFE = 3.5;
+/** Outward roll speed after landing. */
+export const HAZARD_PUMPKIN_ROLL = 2.5;
+export const HAZARD_PUMPKIN_PERIOD_MIN = 5;
+export const HAZARD_PUMPKIN_PERIOD_MAX = 9;
+/** A pumpkin is aimed this many samples ahead of a chosen kart (min, max). */
+export const HAZARD_PUMPKIN_AHEAD_MIN = 12;
+export const HAZARD_PUMPKIN_AHEAD_MAX = 40;
+/** Spin-out length for a hazard hit. */
+export const HAZARD_SPIN = 1.0;
+/** The same hazard cannot hit the same kart again within this many seconds. */
+export const HAZARD_REPEAT_LOCK = 8;

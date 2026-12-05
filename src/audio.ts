@@ -1,5 +1,5 @@
 // Synthesised sound. No AudioContext exists until unlock() runs from a user gesture.
-export type Sfx = 'boost' | 'hit' | 'pickup' | 'beep' | 'go' | 'turbo' | 'lap';
+export type Sfx = 'boost' | 'hit' | 'pickup' | 'beep' | 'go' | 'turbo' | 'lap' | 'spook';
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
@@ -126,6 +126,9 @@ export class GameAudio {
       case 'pickup':
         this.tone(660, 0.08, 'square', 0.14);
         setTimeout(() => this.tone(990, 0.12, 'square', 0.14), 70);
+        break;
+      case 'spook':
+        this.tone(520, 0.5, 'sine', 0.12, 180);
         break;
       case 'lap':
         this.tone(523, 0.12, 'triangle', 0.2);

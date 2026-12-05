@@ -1,0 +1,4 @@
+- [x] Pure rules and tests
+- [x] Instanced view
+- [x] Race and main wiring, audio cue
+- [x] e2e: spooky race, toggle off, draw calls

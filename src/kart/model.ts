@@ -24,7 +24,7 @@ export interface KartModel {
   setColor(hex: number): void;
 }
 
-export const KART_COLORS = [0xe8423c, 0x3b82f6, 0xf5b82e, 0x35c46b, 0xb455e8, 0xff7ab8];
+export { KART_COLORS } from '../karts';
 
 // Shared geometry and materials: every kart reuses these.
 let shared: { body: BufferGeometry; detail: BufferGeometry; flame: BufferGeometry; blob: BufferGeometry; detailMat: MeshLambertMaterial; flameMat: MeshBasicMaterial; blobMat: MeshBasicMaterial } | null = null;
