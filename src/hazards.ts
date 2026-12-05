@@ -158,13 +158,13 @@ export class HazardSystem {
   readonly sites: PumpkinSite[] = [];
   time = 0;
   hits = 0;
-  onEvent: ((e: HazardEvent, x: number, z: number) => void) | null = null;
+  onEvent: ((e: HazardEvent, x: number, z: number, kart: number) => void) | null = null;
   private readonly rng: { rng: number };
   private pumpkinTimer = 0;
   private readonly lastHitBy: Int32Array;
   private readonly lastHitAt: Float32Array;
 
-  constructor(private readonly t: TrackSamples, def: TrackDef, private readonly karts: HazardKart[], seed = 1, readonly enabled = true) {
+  constructor(private readonly t: TrackSamples, def: TrackDef, private readonly karts: HazardKart[], seed = 1, public enabled = true) {
     this.rng = { rng: ((seed + def.seed * 7919) * 2654435761) >>> 0 || 1 };
     this.lastHitBy = new Int32Array(karts.length).fill(-1);
     this.lastHitAt = new Float32Array(karts.length);
@@ -240,7 +240,7 @@ export class HazardSystem {
     this.lastHitBy[i] = hazardId;
     this.lastHitAt[i] = this.time;
     this.hits++;
-    if (this.onEvent) this.onEvent('hit', x, z);
+    if (this.onEvent) this.onEvent('hit', x, z, i);
     return true;
   }
 
@@ -295,7 +295,7 @@ export class HazardSystem {
     slot.vz = (dz / d) * HAZARD_PROJECTILE_SPEED;
     slot.age = 0;
     slot.sample = g.sample;
-    if (this.onEvent) this.onEvent('throw', g.x, g.z);
+    if (this.onEvent) this.onEvent('throw', g.x, g.z, target);
     return true;
   }
 
@@ -334,7 +334,7 @@ export class HazardSystem {
       slot.y = 0;
       slot.z = slot.sz;
       slot.offset = site.sign * HAZARD_PUMPKIN_LAUNCH_SIDE;
-      if (this.onEvent) this.onEvent('pumpkin', slot.sx, slot.sz);
+      if (this.onEvent) this.onEvent('pumpkin', slot.sx, slot.sz, -1);
       return;
     }
   }
@@ -420,7 +420,7 @@ export class HazardSystem {
         p.offset = (p.x - t.px[s]) * t.rx[s] + (p.z - t.pz[s]) * t.rz[s];
         if (p.age >= HAZARD_PUMPKIN_LIFE) {
           p.active = false;
-          if (this.onEvent) this.onEvent('smash', p.x, p.z);
+          if (this.onEvent) this.onEvent('smash', p.x, p.z, -1);
           continue;
         }
         for (let k = 0; k < this.karts.length; k++) {
@@ -431,7 +431,7 @@ export class HazardSystem {
           if (dx * dx + dz * dz > r * r) continue;
           if (this.hitKart(k, p.id, p.x, p.z)) {
             p.active = false;
-            if (this.onEvent) this.onEvent('smash', p.x, p.z);
+            if (this.onEvent) this.onEvent('smash', p.x, p.z, -1);
             break;
           }
         }

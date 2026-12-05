@@ -9,3 +9,5 @@
 - `src/main.ts`: owns the profile, applies it on each track load, records the result on the `results` event. Debug hook adds `profile` and `startStory()`.
 
 Story races are those started with Play chapter. They use the chapter track and laps. Only they can clear a chapter.
+
+Mode flow: the start screen picks Story Arc, Free Play or Spooky Story. Story and Spooky Story races always run hazards on spooky tracks. Free Play uses the Hazards toggle (`Settings.hazards`, saved). `main.startRace` passes `track.def.spooky && (arc !== null || settings.hazards)` to `Race.begin`.

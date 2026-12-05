@@ -4,6 +4,7 @@ import { CameraRig } from './camera';
 import { Controls } from './input';
 import { Fx, SPARK_COLORS } from './fx';
 import { ItemView } from './items-view';
+import { HazardView } from './hazards-view';
 import { Hud } from './hud';
 import { createKartModel, disposeKartModel, KART_COLORS, type KartModel } from './kart/model';
 import { createInput } from './kart/physics';
@@ -45,6 +46,7 @@ let track: BuiltTrack;
 let race: Race;
 let models: KartModel[] = [];
 let itemView: ItemView | null = null;
+let hazardView: HazardView | null = null;
 const audio = new GameAudio();
 audio.muted = loadSettings().muted;
 let muted = audio.muted;
@@ -227,12 +229,20 @@ function loadTrack(def: TrackDef): void {
     }
     track.scene.remove(fx.points);
     itemView?.dispose();
+    hazardView?.dispose();
+    hazardView = null;
     track.dispose();
   }
   track = buildTrack(def);
   settings.track = def.id;
   race = new Race(track.samples, KART_COLORS[settings.color], def, (Math.random() * 1e9) | 0);
   itemView = new ItemView(race.items, track.scene);
+  if (race.hazards) hazardView = new HazardView(race.hazards, track.scene);
+  race.onHazard = (e, x, z) => {
+    if (e === 'smash') fx.burst(x, 1, z, 1, 0.55, 0.1, 10);
+    const p = race.player.state;
+    if ((e === 'throw' || e === 'pumpkin') && Math.hypot(p.x - x, p.z - z) < 90) audio.play('spook');
+  };
   race.storedBest = loadBest(def.id) ?? Infinity;
   hud.setTrack(track.samples);
   applyQuality();
@@ -271,7 +281,7 @@ function startArc(arc: Arc): boolean {
 
 function startRace(arc: Arc | null = null, laps = settings.laps): void {
   raceArc = arc;
-  race.begin(laps);
+  race.begin(laps, track.def.spooky && (arc !== null || settings.hazards));
   hud.showMenu(false);
   hud.hideResults();
   hud.setPaused(false);
@@ -410,6 +420,7 @@ function tick(dt: number): void {
   if (race.phase !== 'menu') hud.update(race, Math.min(race.player.bestLap, race.storedBest));
   audio.engine(s.speed, race.phase === 'race' || race.phase === 'finish', s.boost > 0 && !race.paused && !muted);
   itemView?.update(time);
+  hazardView?.update(time);
   track.update(time, camera.position.x, camera.position.z);
 }
 

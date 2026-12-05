@@ -56,6 +56,7 @@ export interface BuiltTrack {
 
 const TREE_COUNT = 170;
 const PUMPKIN_COUNT = 40;
+const TOMBSTONE_COUNT = 36;
 
 function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): CanvasTexture {
   const c = document.createElement('canvas');
@@ -344,6 +345,21 @@ export function buildTrack(def: TrackDef): BuiltTrack {
       pumpkins!.setMatrixAt(i, dummy.matrix);
     });
     scene.add(pumpkins);
+
+    // Tombstones, one instanced draw call
+    const stones = placeScenery(t, TOMBSTONE_COUNT, 91, 6, 14, 36).filter((s) => !trees.some((tr) => Math.hypot(tr.x - s.x, tr.z - s.z) < 5));
+    const sg = new BoxGeometry(1.6, 2.2, 0.5);
+    sg.translate(0, 1.1, 0);
+    const stoneMesh = new InstancedMesh(sg, new MeshLambertMaterial({ color: 0x6d6a80, flatShading: true }), stones.length);
+    stones.forEach((s, i) => {
+      const sc = 0.8 + s.r1 * 0.6;
+      dummy.position.set(s.x, 0, s.z);
+      dummy.rotation.set(0, s.r2 * 6, (s.r1 - 0.5) * 0.3);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      stoneMesh.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(stoneMesh);
   }
 
   // Sky group follows the camera in x/z

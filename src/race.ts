@@ -25,6 +25,7 @@ import {
 } from './constants';
 import { AI_DRIVERS, aiControl, aiWantsItem, createMind, resetMind, rubberSkill, type AIMind } from './ai';
 import { ItemSystem, createItemSlot, type ItemEvent, type ItemSlot } from './items';
+import { HazardSystem, type HazardEvent } from './hazards';
 import { collideAll } from './kart/collide';
 import type { TrackDef, TrackId } from './track/data';
 import { applyBarrier, createLocator, isOffRoad, locate, resetLocator, type Locator } from './kart/locate';
@@ -193,6 +194,10 @@ export class Race {
   private time = 0;
 
   readonly items: ItemSystem;
+  /** Ghost and pumpkin hazards, null when no track definition was given. */
+  readonly hazards: HazardSystem | null;
+  /** Hazard sounds and effects (throw, pumpkin launch, smash). Hits go through onEvent as 'hit'. */
+  onHazard: ((e: HazardEvent, x: number, z: number) => void) | null = null;
 
   constructor(readonly samples: TrackSamples, playerColor: number, def: TrackDef | null = null, seed = 1) {
     const padCount = def ? def.pads.length : 0;
@@ -213,6 +218,14 @@ export class Race {
       else if (e === 'use') this.emit('itemuse', rk);
       else this.emit('pad', rk);
     };
+    this.hazards = def ? new HazardSystem(samples, def, this.karts, seed + 17, false) : null;
+    if (this.hazards) {
+      this.hazards.onEvent = (e, x, z, ki) => {
+        if (e === 'hit') {
+          if (ki >= 0) this.emit('hit', this.karts[ki]);
+        } else if (this.onHazard) this.onHazard(e, x, z);
+      };
+    }
     this.placeGrid();
   }
 
@@ -297,7 +310,7 @@ export class Race {
   }
 
   /** Start a race from the menu or the results screen. */
-  begin(laps: number): void {
+  begin(laps: number, hazardsOn = false): void {
     this.totalLaps = laps;
     this.clock.reset();
     this.countdown = createCountdown();
@@ -309,6 +322,10 @@ export class Race {
     this.resetHold = 0;
     this.results = [];
     this.items.reset();
+    if (this.hazards) {
+      this.hazards.enabled = hazardsOn;
+      this.hazards.reset();
+    }
     this.placeGrid();
     this.phase = 'grid';
   }
@@ -419,6 +436,7 @@ export class Race {
 
     collideAll(this.karts);
     this.items.update(dt);
+    if (this.hazards) this.hazards.update(dt);
     for (let i = 0; i < this.karts.length; i++) {
       const k = this.karts[i];
       if (k.isPlayer && !k.finished && !this.playerAuto) {
