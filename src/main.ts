@@ -171,7 +171,7 @@ function finishRaceNotes(): string[] {
   const notes: string[] = [];
   const p = race.player;
   const chapter = storyRace ? currentChapter(profile.chapter) : null;
-  const out = recordRace(profile, track.def.id as 'sunny' | 'spooky', p.rank, p.finished, storyRace && !!chapter);
+  const out = recordRace(profile, track.def.id, p.rank, p.finished, storyRace && !!chapter);
   saveProfile(profile);
   notes.push(`${profile.name}: +${out.points} points, ${profile.points} total.`);
   if (chapter) {

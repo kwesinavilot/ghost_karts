@@ -1,6 +1,6 @@
 # Ghost Prix
 
-A single-player cartoon kart racer for any modern browser, phones included. Race 5 AI karts (Rex, Mina, Bolt, Juno, Pip) over 3 laps on Sunny Circuit or Spooky Hollow. Everything is generated in code: models, textures and sounds.
+A single-player cartoon kart racer for any modern browser, phones included. Race 5 AI karts (Rex, Mina, Bolt, Juno, Pip) over 3 laps on Sunny Circuit, Spooky Hollow or one of four more spooky tracks (Haunted Harbor, Pumpkin Patch Pass, Crypt Canyon, Moonlit Marsh). Everything is generated in code: models, textures and sounds.
 
 ## Profile, garage and story
 

@@ -26,7 +26,7 @@ import {
 import { AI_DRIVERS, aiControl, aiWantsItem, createMind, resetMind, rubberSkill, type AIMind } from './ai';
 import { ItemSystem, createItemSlot, type ItemEvent, type ItemSlot } from './items';
 import { collideAll } from './kart/collide';
-import type { TrackDef } from './track/data';
+import type { TrackDef, TrackId } from './track/data';
 import { applyBarrier, createLocator, isOffRoad, locate, resetLocator, type Locator } from './kart/locate';
 import { addBoost, createInput, createKartState, step as stepKart, type KartInput, type KartState } from './kart/physics';
 import type { TrackSamples } from './track/sampling';
@@ -36,7 +36,7 @@ export type RaceEvent = 'go' | 'rocket' | 'stall' | 'lap' | 'newbest' | 'finish'
 
 /** Choices made in the menu. They persist for the browser session. */
 export interface RaceSettings {
-  track: 'sunny' | 'spooky';
+  track: TrackId;
   color: number;
   laps: number;
 }

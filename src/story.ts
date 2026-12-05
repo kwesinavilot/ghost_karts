@@ -1,5 +1,6 @@
 // Story arc: a new ghost earns a place in the Ghost Prix. Pure data and rules, no Three.js.
 import type { KartId } from './karts';
+import type { TrackId } from './track/data';
 
 export interface Goal {
   /** Finish this place or better. */
@@ -9,7 +10,7 @@ export interface Goal {
 export interface Chapter {
   id: number;
   title: string;
-  track: 'sunny' | 'spooky';
+  track: TrackId;
   laps: number;
   intro: string;
   goal: Goal;

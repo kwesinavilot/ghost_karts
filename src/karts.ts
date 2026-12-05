@@ -10,6 +10,9 @@ export interface KartDef {
   blurb: string;
 }
 
+/** Paint colours a kart can wear. Pure data so profile code can validate indices. */
+export const KART_COLORS = [0xe8423c, 0x3b82f6, 0xf5b82e, 0x35c46b, 0xb455e8, 0xff7ab8];
+
 export type KartId = keyof typeof KART_STATS;
 
 export const STARTER_KART: KartId = 'wisp';

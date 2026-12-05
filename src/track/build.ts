@@ -297,7 +297,7 @@ export function buildTrack(def: TrackDef): BuiltTrack {
   scene.add(itemMesh);
 
   // Scenery
-  const trees = placeScenery(t, TREE_COUNT, def.id === 'sunny' ? 11 : 23);
+  const trees = placeScenery(t, TREE_COUNT, def.seed);
   const trunkGeo = new CylinderGeometry(0.5, 0.8, 4, 6);
   trunkGeo.translate(0, 2, 0);
   const trunks = new InstancedMesh(trunkGeo, new MeshLambertMaterial({ color: th.night ? 0x2a2030 : 0x7a4a24 }), trees.length);

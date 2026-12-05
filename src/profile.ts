@@ -1,6 +1,7 @@
 // Player profile: name, garage, story progress. Pure, no Three.js, no DOM.
 import { NAME_DEFAULT, NAME_MAX, RACE_POINTS } from './constants';
-import { isKartId, kartById, STARTER_KART, type KartId } from './karts';
+import { isKartId, kartById, KART_COLORS, STARTER_KART, type KartId } from './karts';
+import { TRACKS, type TrackId } from './track/data';
 import { CHAPTERS, currentChapter, goalMet } from './story';
 
 export interface Profile {
@@ -14,7 +15,7 @@ export interface Profile {
   points: number;
   races: number;
   /** Best finishing place per track, 0 when none. */
-  best: { sunny: number; spooky: number };
+  best: Record<TrackId, number>;
 }
 
 /** Trim, keep letters, digits, space, underscore and hyphen, cap the length. Empty becomes the default. */
@@ -22,6 +23,12 @@ export function sanitizeName(raw: unknown): string {
   if (typeof raw !== 'string') return NAME_DEFAULT;
   const s = raw.replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
   return s || NAME_DEFAULT;
+}
+
+function emptyBest(): Record<TrackId, number> {
+  const b = {} as Record<TrackId, number>;
+  for (const t of TRACKS) b[t.id] = 0;
+  return b;
 }
 
 export function createProfile(): Profile {
@@ -34,7 +41,7 @@ export function createProfile(): Profile {
     chapter: 0,
     points: 0,
     races: 0,
-    best: { sunny: 0, spooky: 0 },
+    best: emptyBest(),
   };
 }
 
@@ -67,7 +74,7 @@ export interface RaceOutcome {
 }
 
 /** Record a finished race. `story` is true when the race was started from the story panel. */
-export function recordRace(p: Profile, track: 'sunny' | 'spooky', rank: number, finished: boolean, story: boolean): RaceOutcome {
+export function recordRace(p: Profile, track: TrackId, rank: number, finished: boolean, story: boolean): RaceOutcome {
   const out: RaceOutcome = { points: 0, chapterCleared: false, unlockedKart: null };
   if (!finished) return out;
   p.races++;
@@ -98,13 +105,12 @@ export function normalizeProfile(raw: unknown): Profile {
   p.races = num(r.races, 1e9);
   if (r.best && typeof r.best === 'object') {
     const b = r.best as Record<string, unknown>;
-    p.best.sunny = num(b.sunny, 6);
-    p.best.spooky = num(b.spooky, 6);
+    for (const t of TRACKS) p.best[t.id] = num(b[t.id], 6);
   }
   if (Array.isArray(r.unlocked)) for (const id of r.unlocked) if (isKartId(id)) unlockKart(p, id);
   // Rewards of cleared chapters are always owned, so a hand edited save cannot lose them.
   for (let i = 0; i < p.chapter; i++) unlockKart(p, CHAPTERS[i].reward);
   if (typeof r.kart === 'string') selectKart(p, r.kart);
-  if (typeof r.color === 'number' && Number.isInteger(r.color) && r.color >= 0 && r.color < 6) p.color = r.color;
+  if (typeof r.color === 'number' && Number.isInteger(r.color) && r.color >= 0 && r.color < KART_COLORS.length) p.color = r.color;
   return p;
 }

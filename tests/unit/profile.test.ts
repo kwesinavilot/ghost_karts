@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KART_STATS, KART_STATS, NAME_MAX } from '../../src/constants';
-import { KARTS, STARTER_KART } from '../../src/karts';
+import { KARTS, KART_COLORS, STARTER_KART } from '../../src/karts';
 import { createProfile, isUnlocked, normalizeProfile, recordRace, sanitizeName, selectKart } from '../../src/profile';
 import { CHAPTERS, currentChapter, goalMet } from '../../src/story';
 import { createKartState, createInput, step } from '../../src/kart/physics';
@@ -139,5 +139,30 @@ describe('stat application', () => {
   it('AI balance is untouched', () => {
     expect(AI_DRIVERS.map((d) => d.name)).toEqual(['Rex', 'Mina', 'Bolt', 'Juno', 'Pip']);
     expect(AI_DRIVERS.map((d) => d.skill)).toEqual([0.95, 0.94, 0.96, 0.93, 0.92]);
+  });
+});
+
+describe('profile with more tracks', () => {
+  it('loads an old save with only sunny and spooky bests and fills the new tracks with 0', () => {
+    const p = normalizeProfile({ name: 'Ann', best: { sunny: 2, spooky: 3 } });
+    expect(p.best.sunny).toBe(2);
+    expect(p.best.spooky).toBe(3);
+    expect(p.best.harbor).toBe(0);
+    expect(p.best.crypt).toBe(0);
+  });
+  it('ignores unknown track ids and keeps new ones', () => {
+    const p = normalizeProfile({ best: { nowhere: 1, patch: 4, marsh: 99 } });
+    expect(p.best.patch).toBe(4);
+    expect(p.best.marsh).toBe(6);
+    expect((p.best as Record<string, number>).nowhere).toBeUndefined();
+  });
+  it('accepts any valid kart colour index and refuses out of range', () => {
+    expect(normalizeProfile({ color: KART_COLORS.length - 1 }).color).toBe(KART_COLORS.length - 1);
+    expect(normalizeProfile({ color: KART_COLORS.length }).color).toBe(createProfile().color);
+  });
+  it('records a best finish on a new track', () => {
+    const p = createProfile();
+    recordRace(p, 'harbor', 3, true, false);
+    expect(p.best.harbor).toBe(3);
   });
 });
