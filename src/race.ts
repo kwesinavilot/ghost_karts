@@ -2,6 +2,8 @@
 // Pure logic (no Three.js, no DOM) so it runs in Node tests.
 import {
   AI_FINISH_WAIT,
+  DEFAULT_KART_STATS,
+  type KartStats,
   COUNTDOWN_TIME,
   FINISH_SKILL,
   GRID_FIRST_ROW,
@@ -131,6 +133,8 @@ export interface RaceKart {
   name: string;
   color: number;
   isPlayer: boolean;
+  /** Handling multipliers. Only the player kart ever differs from the default. */
+  stats: KartStats;
   skill: number;
   lane: number;
   state: KartState;
@@ -155,7 +159,7 @@ export interface RaceKart {
 
 function newKart(name: string, color: number, isPlayer: boolean, skill: number, lane: number, padCount: number, seed: number): RaceKart {
   return {
-    name, color, isPlayer, skill, lane,
+    name, color, isPlayer, stats: DEFAULT_KART_STATS, skill, lane,
     state: createKartState(), input: createInput(), loc: createLocator(0),
     lapsMax: -1, lapStart: 0, bestLap: Infinity, progress: 0, rank: 1,
     finished: false, finishOrder: 0, finishTime: 0, stuck: 0, resets: 0,
@@ -208,6 +212,13 @@ export class Race {
       else this.emit('pad', rk);
     };
     this.placeGrid();
+  }
+
+  /** Apply the player's profile choices. Does not touch AI karts. */
+  setPlayer(name: string, color: number, stats: KartStats): void {
+    this.player.name = name;
+    this.player.color = color;
+    this.player.stats = stats;
   }
 
   get paused(): boolean {
@@ -385,7 +396,7 @@ export class Race {
         const skill = k.finished ? FINISH_SKILL : k.isPlayer ? 0.95 : rubberSkill(k.skill, p.progress, k.progress);
         aiControl(t, s, k.loc, skill, k.finished ? 0 : k.lane, this.time, k.input, k.mind, this.karts, dt);
       }
-      stepKart(s, k.input, isOffRoad(k.loc.offset), dt);
+      stepKart(s, k.input, isOffRoad(k.loc.offset), dt, k.stats);
       locate(t, k.loc, s.x, s.z);
       applyBarrier(t, k.loc, s);
       const f = k.loc.index;

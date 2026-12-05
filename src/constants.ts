@@ -161,3 +161,26 @@ export const PAD_COOLDOWN = 0.5;
 // Kart to kart contact
 export const KART_CLOSING_MIN = 0.5;
 export const KART_RESTITUTION = 0.2;
+
+// Player kart stats (profile and story). Multipliers on the handling numbers above.
+// The starter kart is all 1, so its handling equals the base numbers. AI karts always use the starter stats.
+export interface KartStats {
+  topSpeed: number;
+  accel: number;
+  turn: number;
+  grip: number;
+}
+export const DEFAULT_KART_STATS: KartStats = Object.freeze({ topSpeed: 1, accel: 1, turn: 1, grip: 1 });
+export const KART_STATS = {
+  wisp: DEFAULT_KART_STATS,
+  gloam: Object.freeze({ topSpeed: 1, accel: 1.08, turn: 1.04, grip: 1 }),
+  lantern: Object.freeze({ topSpeed: 1.02, accel: 1, turn: 1.06, grip: 1.05 }),
+  banshee: Object.freeze({ topSpeed: 1.04, accel: 1.06, turn: 1.04, grip: 1 }),
+  phantom: Object.freeze({ topSpeed: 1.06, accel: 1.08, turn: 1.06, grip: 1.05 }),
+} as const satisfies Record<string, KartStats>;
+
+// Profile
+export const NAME_MAX = 12;
+export const NAME_DEFAULT = 'Racer';
+/** Points for finishing 1st to 6th. */
+export const RACE_POINTS = [10, 7, 5, 3, 2, 1] as const;

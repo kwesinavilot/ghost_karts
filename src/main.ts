@@ -9,7 +9,11 @@ import { createKartModel, disposeKartModel, KART_COLORS, type KartModel } from '
 import { createInput } from './kart/physics';
 import { Race, countdownNumber, defaultSettings, type RaceEvent, type RaceKart } from './race';
 import { GameAudio } from './audio';
-import { loadBest, loadSettings, saveBest, saveSettings } from './storage';
+import { loadBest, loadProfile, loadSettings, saveBest, saveProfile, saveSettings } from './storage';
+import { kartById } from './karts';
+import { recordRace, sanitizeName, selectKart } from './profile';
+import { currentChapter, goalText } from './story';
+import { DEFAULT_KART_STATS } from './constants';
 import { TRACKS, type TrackDef } from './track/data';
 import { buildTrack, type BuiltTrack } from './track/build';
 
@@ -27,6 +31,10 @@ const controls = new Controls(isTouch);
 const fx = new Fx();
 const playerIn = createInput();
 const settings = defaultSettings();
+const profile = loadProfile();
+settings.color = profile.color;
+/** True while the current race was started from the story panel. */
+let storyRace = false;
 
 let track: BuiltTrack;
 let race: Race;
@@ -53,15 +61,42 @@ const hud = new Hud(
       const d = TRACKS.find((x) => x.id === id);
       if (d) loadTrack(d);
     },
+    onName(raw) {
+      profile.name = sanitizeName(raw);
+      saveProfile(profile);
+      race.player.name = profile.name;
+      hud.setPlayerName(profile.name);
+      hud.syncProfile(profile, true);
+    },
+    onKart(id) {
+      if (!selectKart(profile, id)) return;
+      settings.color = profile.color;
+      saveProfile(profile);
+      applyProfile();
+      hud.syncMenu(settings);
+      hud.syncProfile(profile, true);
+    },
+    onStory() {
+      const ch = currentChapter(profile.chapter);
+      if (!ch) return;
+      settings.laps = ch.laps;
+      if (settings.track !== ch.track) {
+        const d = TRACKS.find((x) => x.id === ch.track);
+        if (d) loadTrack(d);
+      }
+      startRace(true);
+    },
     onColor(i) {
       settings.color = i;
+      profile.color = i;
+      saveProfile(profile);
       race.player.color = KART_COLORS[i];
       models[race.karts.indexOf(race.player)].setColor(KART_COLORS[i]);
     },
     onLaps(n) {
       settings.laps = n;
     },
-    onStart: startRace,
+    onStart: () => startRace(false),
     onResume() {
       race.setPaused(false);
     },
@@ -92,7 +127,10 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       if (k.isPlayer) audio.play('boost');
       break;
     case 'itemget':
-      if (k.isPlayer) audio.play('pickup');
+      if (k.isPlayer) {
+        audio.play('pickup');
+        hud.banner('ITEM!', 0.5);
+      }
       break;
     case 'itemuse':
       if (k.isPlayer && s.boost > 0) audio.play('boost');
@@ -109,7 +147,7 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       saveBestLap();
       break;
     case 'results':
-      hud.showResults(race.results, race.player.bestLap, race.newRecord, race.totalLaps);
+      hud.showResults(race.results, race.player.bestLap, race.newRecord, race.totalLaps, finishRaceNotes());
       controls.setTouchVisible(false);
       break;
     case 'hit':
@@ -126,6 +164,36 @@ function onRaceEvent(e: RaceEvent, k: RaceKart): void {
       hud.banner('BACK ON TRACK', 0.8);
       break;
   }
+}
+
+/** Updates the profile after a race and returns the story and points lines for the results screen. */
+function finishRaceNotes(): string[] {
+  const notes: string[] = [];
+  const p = race.player;
+  const chapter = storyRace ? currentChapter(profile.chapter) : null;
+  const out = recordRace(profile, track.def.id as 'sunny' | 'spooky', p.rank, p.finished, storyRace && !!chapter);
+  saveProfile(profile);
+  notes.push(`${profile.name}: +${out.points} points, ${profile.points} total.`);
+  if (chapter) {
+    if (out.chapterCleared) {
+      notes.push(`Chapter ${chapter.id} cleared. ${chapter.win}`);
+      if (out.unlockedKart) notes.push(`Kart unlocked: ${kartById(out.unlockedKart)?.name ?? out.unlockedKart}!`);
+    } else {
+      notes.push(`${goalText(chapter.goal)} to clear chapter ${chapter.id}. ${chapter.lose}`);
+    }
+  }
+  storyRace = false;
+  hud.syncProfile(profile);
+  return notes;
+}
+
+function applyProfile(): void {
+  const k = kartById(profile.kart);
+  const color = KART_COLORS[profile.color] ?? KART_COLORS[0];
+  race.setPlayer(profile.name, color, k ? k.stats : DEFAULT_KART_STATS);
+  const i = race.karts.indexOf(race.player);
+  if (models[i]) models[i].setColor(color);
+  hud.setPlayerName(profile.name);
 }
 
 function saveBestLap(): void {
@@ -150,6 +218,7 @@ function loadTrack(def: TrackDef): void {
   hud.setTrack(track.samples);
   applyQuality();
   race.onEvent = onRaceEvent;
+  applyProfile();
   models = race.karts.map((k) => {
     const m = createKartModel(k.color);
     track.scene.add(m.root);
@@ -161,6 +230,7 @@ function loadTrack(def: TrackDef): void {
   syncModels();
   rig.snap(race.player.state);
   hud.syncMenu(settings);
+  hud.syncProfile(profile);
   hud.showMenu(true);
   hud.setRaceVisible(false);
   hud.hideResults();
@@ -168,7 +238,8 @@ function loadTrack(def: TrackDef): void {
   controls.setTouchVisible(false);
 }
 
-function startRace(): void {
+function startRace(story = false): void {
+  storyRace = story;
   race.begin(settings.laps);
   hud.showMenu(false);
   hud.hideResults();
@@ -326,7 +397,7 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // Debug hook for tests
-(window as unknown as { __miniPrix: unknown }).__miniPrix = {
+(window as unknown as { __ghostPrix: unknown }).__ghostPrix = {
   get state() {
     return race.player.state;
   },
@@ -367,7 +438,20 @@ requestAnimationFrame(frame);
   startRace(opts?: { laps?: number; auto?: boolean }) {
     if (opts?.laps) settings.laps = opts.laps;
     if (opts?.auto !== undefined) race.playerAuto = opts.auto;
-    startRace();
+    startRace(false);
+  },
+  get profile() {
+    return profile;
+  },
+  /** Start the current story chapter (same as the menu button). */
+  startStory() {
+    const ch = currentChapter(profile.chapter);
+    if (!ch) return false;
+    settings.laps = ch.laps;
+    const d = TRACKS.find((x) => x.id === ch.track);
+    if (d && settings.track !== ch.track) loadTrack(d);
+    startRace(true);
+    return true;
   },
   /** Use the player's held item (same as the item key). */
   useItem() {

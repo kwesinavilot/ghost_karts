@@ -102,8 +102,12 @@ export function rollItem(rank: number, r: number): HeldItem {
 export class ItemSystem {
   readonly pads: Pt[];
   readonly boxes: Pt[];
-  /** Seconds until each box is back, 0 when it is available. */
+  /**
+   * Seconds until each box is back for the player (or the first kart), 0 when it is available.
+   * Every kart has its own timers, so karts ahead cannot empty a box set before another kart arrives.
+   */
   readonly boxTimer: Float32Array;
+  private readonly kartTimers: Float32Array[] = [];
   readonly shells: Shell[] = [];
   readonly oils: Oil[] = [];
   onEvent: ((e: ItemEvent, k: ItemKart) => void) | null = null;
@@ -113,7 +117,9 @@ export class ItemSystem {
     const layout = def ? trackLayout(def, t) : { pads: [], boxes: [] };
     this.pads = layout.pads;
     this.boxes = layout.boxes;
-    this.boxTimer = new Float32Array(this.boxes.length);
+    for (let i = 0; i < karts.length; i++) this.kartTimers.push(new Float32Array(this.boxes.length));
+    const pi = Math.max(0, karts.findIndex((k) => k.isPlayer));
+    this.boxTimer = this.kartTimers[pi] ?? new Float32Array(this.boxes.length);
     this.rng = { rng: (seed * 2246822519) >>> 0 || 1 };
     for (let i = 0; i < SHELL_MAX; i++) {
       this.shells.push({ active: false, x: 0, z: 0, h: 0, age: 0, owner: -1, target: -1, warned: false, loc: createLocator(0) });
@@ -123,7 +129,7 @@ export class ItemSystem {
 
   /** Clear every box, shell, oil and kart item. */
   reset(): void {
-    this.boxTimer.fill(0);
+    for (const t of this.kartTimers) t.fill(0);
     for (const s of this.shells) s.active = false;
     for (const o of this.oils) o.active = false;
     for (const k of this.karts) {
@@ -185,7 +191,10 @@ export class ItemSystem {
 
   update(dt: number): void {
     const karts = this.karts;
-    for (let b = 0; b < this.boxTimer.length; b++) if (this.boxTimer[b] > 0) this.boxTimer[b] = Math.max(0, this.boxTimer[b] - dt);
+    for (let i = 0; i < this.kartTimers.length; i++) {
+      const bt = this.kartTimers[i];
+      for (let b = 0; b < bt.length; b++) if (bt[b] > 0) bt[b] = Math.max(0, bt[b] - dt);
+    }
 
     for (let i = 0; i < karts.length; i++) {
       const k = karts[i];
@@ -210,12 +219,13 @@ export class ItemSystem {
           slot.held = rollItem(k.rank, nextRandom(this.rng));
         }
       } else if (slot.held === 'none') {
+        const bt = this.kartTimers[i];
         for (let b = 0; b < this.boxes.length; b++) {
-          if (this.boxTimer[b] > 0) continue;
+          if (bt[b] > 0) continue;
           const dx = s.x - this.boxes[b].x;
           const dz = s.z - this.boxes[b].z;
           if (dx * dx + dz * dz <= ITEM_BOX_RADIUS * ITEM_BOX_RADIUS) {
-            this.boxTimer[b] = ITEM_BOX_RESPAWN;
+            bt[b] = ITEM_BOX_RESPAWN;
             slot.roulette = ITEM_ROULETTE_TIME;
             this.emit('pickup', k);
             break;

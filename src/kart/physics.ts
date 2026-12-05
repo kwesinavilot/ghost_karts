@@ -1,5 +1,7 @@
 // Pure kart handling model. No Three.js types so it runs in Node tests.
 import {
+  DEFAULT_KART_STATS,
+  type KartStats,
   ACCEL,
   ACCEL_FADE_POWER,
   BOOST_ACCEL_MULT,
@@ -90,8 +92,8 @@ export function createInput(): KartInput {
   return { steer: 0, gas: false, brake: false, drift: false };
 }
 
-export function topSpeed(s: KartState): number {
-  return TOP_SPEED * (s.offRoad ? OFFROAD_TOP_SPEED_MULT : 1) * (s.boost > 0 ? BOOST_SPEED_MULT : 1);
+export function topSpeed(s: KartState, stats: KartStats = DEFAULT_KART_STATS): number {
+  return TOP_SPEED * stats.topSpeed * (s.offRoad ? OFFROAD_TOP_SPEED_MULT : 1) * (s.boost > 0 ? BOOST_SPEED_MULT : 1);
 }
 
 export function isProtected(s: KartState): boolean {
@@ -134,7 +136,7 @@ function endDrift(s: KartState, grant: boolean): void {
 }
 
 /** Advance one kart by dt seconds. `offRoad` is true when on grass (beyond the curb). */
-export function step(s: KartState, input: KartInput, offRoad: boolean, dt: number): void {
+export function step(s: KartState, input: KartInput, offRoad: boolean, dt: number, stats: KartStats = DEFAULT_KART_STATS): void {
   s.turboEvent = 0;
   s.offRoad = offRoad;
   const sinH = Math.sin(s.h);
@@ -174,14 +176,14 @@ export function step(s: KartState, input: KartInput, offRoad: boolean, dt: numbe
   if (s.hop > 0) s.hop = Math.max(0, s.hop - dt);
 
   // Forward speed: gas, brake, drag
-  const top = topSpeed(s);
+  const top = topSpeed(s, stats);
   if (brake) {
     vf -= BRAKE * dt;
     if (vf < -REVERSE_MAX) vf = -REVERSE_MAX;
   } else if (gas) {
     if (vf < top) {
       const f = Math.max(0, 1 - Math.pow(Math.max(0, vf) / top, ACCEL_FADE_POWER));
-      vf = Math.min(top, vf + ACCEL * (s.boost > 0 ? BOOST_ACCEL_MULT : 1) * f * dt);
+      vf = Math.min(top, vf + ACCEL * stats.accel * (s.boost > 0 ? BOOST_ACCEL_MULT : 1) * f * dt);
     }
   } else {
     vf -= vf * COAST_DRAG * dt;
@@ -190,7 +192,7 @@ export function step(s: KartState, input: KartInput, offRoad: boolean, dt: numbe
   if (offRoad) vf -= vf * OFFROAD_EXTRA_DRAG * dt;
 
   // Sideways grip
-  const grip = s.drifting ? GRIP_DRIFT : offRoad ? GRIP_GRASS : GRIP_ROAD;
+  const grip = s.drifting ? GRIP_DRIFT : (offRoad ? GRIP_GRASS : GRIP_ROAD) * stats.grip;
   vs *= Math.exp(-grip * dt);
 
   // Rebuild velocity with the old heading, then turn
@@ -211,7 +213,7 @@ export function step(s: KartState, input: KartInput, offRoad: boolean, dt: numbe
   } else if (vf < 0) {
     turnAmount = -turnAmount;
   }
-  s.h += turnAmount * TURN_RATE * speedScale * topReduce * dt;
+  s.h += turnAmount * TURN_RATE * speedScale * topReduce * stats.turn * dt;
 
   s.x += s.vx * dt;
   s.z += s.vz * dt;
