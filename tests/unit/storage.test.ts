@@ -20,7 +20,7 @@ describe('storage with a throwing backend', () => {
     g.localStorage = throwing();
     expect(loadBest('sunny')).toBeNull();
     expect(() => saveBest('sunny', 40)).not.toThrow();
-    expect(loadSettings()).toEqual({ muted: false });
+    expect(loadSettings()).toEqual({ muted: false, mode: null, hazards: true });
     expect(() => saveSettings({ muted: true })).not.toThrow();
   });
   it('works when localStorage is missing', () => {
@@ -79,7 +79,7 @@ describe('profile storage', () => {
     g.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
     const p = createProfile();
     p.name = 'Ada';
-    recordRace(p, 'sunny', 1, true, true);
+    recordRace(p, 'sunny', 1, true, 'story');
     expect(selectKart(p, 'gloam')).toBe(true);
     saveProfile(p);
     expect(loadProfile()).toEqual(p);
@@ -87,5 +87,32 @@ describe('profile storage', () => {
     expect(loadProfile()).toEqual(createProfile());
     m.set('ghostprix.profile', JSON.stringify({ v: 99, profile: p }));
     expect(loadProfile()).toEqual(createProfile());
+  });
+});
+
+describe('settings fields', () => {
+  it('round trips mode and hazards and merges partial saves', () => {
+    const m = new Map<string, string>();
+    g.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    saveSettings({ mode: 'spooky' });
+    saveSettings({ hazards: false });
+    saveSettings({ muted: true });
+    expect(loadSettings()).toEqual({ muted: true, mode: 'spooky', hazards: false });
+  });
+  it('ignores invalid values', () => {
+    const m = new Map<string, string>();
+    g.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    m.set('ghostprix.settings', JSON.stringify({ muted: 1, mode: 'hard', hazards: 'yes' }));
+    expect(loadSettings()).toEqual({ muted: false, mode: null, hazards: true });
+    m.set('ghostprix.settings', '{bad');
+    expect(loadSettings()).toEqual({ muted: false, mode: null, hazards: true });
+  });
+  it('profile round trip keeps spookyChapter', () => {
+    const m = new Map<string, string>();
+    g.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    const p = createProfile();
+    recordRace(p, 'harbor', 1, true, 'spooky');
+    saveProfile(p);
+    expect(loadProfile().spookyChapter).toBe(1);
   });
 });

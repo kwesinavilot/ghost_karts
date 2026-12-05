@@ -6,7 +6,8 @@ A single-player cartoon kart racer for any modern browser, phones included. Race
 
 - Type your name in the menu (up to 12 letters, digits, spaces, underscores or hyphens). It shows in the race HUD and the results.
 - You start with the Wisp, a balanced kart. Gloam, Lantern, Banshee and Phantom are locked and each gives a small stat boost (at most 6 percent).
-- The story has 4 short chapters set in the Ghost Prix. Reach each chapter goal on its track to unlock the next kart. Free play of both tracks stays open.
+- The story has 4 short chapters set in the Ghost Prix. Reach each chapter goal on its track to unlock the next kart. Free play of all tracks stays open.
+- The start screen asks for a mode. Story Arc shows the name, garage and story. Free Play shows the track picker (spooky tracks are tagged), colour, laps and a Hazards toggle. Spooky Story is a second 4 chapter arc on the night tracks that awards badges. The last mode is remembered and Back returns to the picker.
 - Name, garage and story progress are saved in the browser (`ghostprix.profile`). If storage is blocked the game still works for the session.
 
 ## Controls

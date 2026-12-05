@@ -39,10 +39,12 @@ export interface RaceSettings {
   track: TrackId;
   color: number;
   laps: number;
+  /** Ghost and pumpkin hazards on spooky tracks (used by free play). */
+  hazards: boolean;
 }
 
 export function defaultSettings(): RaceSettings {
-  return { track: 'sunny', color: 0, laps: 3 };
+  return { track: 'sunny', color: 0, laps: 3, hazards: true };
 }
 
 // ---- Pure rule helpers ----
